@@ -111,6 +111,11 @@ PYTHONPATH=src .venv/bin/python -m api.job_watch watch-unit --unit ep-build-linu
   vendor's reset; if the agent you are running on *is* that agent, it is wrong.
 - Rule of thumb: if the work outlives your turn on purpose, it needs `watch-unit`.
   Never finish a turn with "I'll check back later" for detached work.
+- Safety net, not a substitute: a detached process you left with no watch (`nohup`,
+  `setsid`, `&`, a backgrounded `ssh`) is adopted a minute after your turn ends
+  (`api.jobs.unwatched`). The chat gets a plain "Background process" card and one resume
+  when it exits, but no steps or progress, and a server that never exits wakes the chat
+  only when the 72 h watch limit runs out.
 
 Use a human-readable `--label`, not a unit name. For multi-step jobs, have the
 runner publish a full activity snapshot at each step transition and periodically
