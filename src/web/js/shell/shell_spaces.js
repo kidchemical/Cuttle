@@ -354,9 +354,17 @@
         const chatTitleByBare = new Map();
 
         function noteChatTitles(sessions) {
+            const slash = win.CuttleChatSlash;
             (Array.isArray(sessions) ? sessions : []).forEach((s) => {
-                const title = s && String(s.title || s.session_name || '').trim();
-                if (s && s.id != null && title) chatTitleByBare.set(CuttleSpaces.bareSid(s.id), title);
+                if (!s || s.id == null) return;
+                let title = String(s.title || s.session_name || '').trim();
+                // Same cleanup as the history list: "/claude Fix login" → "Fix login".
+                if (title && slash && slash.parseTitleSlashChips) {
+                    try { title = String(slash.parseTitleSlashChips(title, {}).body || '').trim(); } catch (_) {}
+                }
+                const bare = CuttleSpaces.bareSid(s.id);
+                if (title) chatTitleByBare.set(bare, title);
+                else chatTitleByBare.delete(bare);
             });
         }
 

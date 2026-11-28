@@ -338,6 +338,7 @@ def shell_seed(spaces: list[tuple[str, dict]], extra: dict | None = None) -> dic
         "shell_split_layout": json.dumps({"version": 2, "root": spaces[0][1]}),
         "theme": rs.THEME,
         "cuttleVideoBackgroundEnabled": "0",
+        "cuttleAutoUpdateChecks": "0",
     }
     seed.update(extra or {})
     return seed
