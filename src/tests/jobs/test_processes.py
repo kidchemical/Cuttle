@@ -29,6 +29,18 @@ def test_same_chat_nests_and_host_launched_root_is_attached():
     assert root["children"][0]["pid"] == 11 and root["children"][0]["children"][0]["pid"] == 12
 
 
+def test_chat_processes_lists_one_chats_rows_parent_first():
+    forest = P.build_forest([
+        rec(10, 5, "1821", 100, cmdline="claude -p"), rec(11, 10, "1821", 101), rec(20, 1, "1821", 90),
+        rec(30, 5, "7", 100),
+    ], host_pids={5})
+    rows = P.chat_processes("CH-001821-4", tree=forest, now=160.0)
+    assert [(r["pid"], r["depth"], r["detached"]) for r in rows] == [(20, 0, True), (10, 0, False), (11, 1, False)]
+    assert rows[1]["command"] == "claude -p" and rows[2]["command"] == "p11"
+    assert rows[1]["age_sec"] == 60.0 and rows[1]["create_time"] == 100.0
+    assert P.chat_processes("CH-009999", tree=forest) == []
+
+
 def test_reparented_root_is_detached_but_keeps_its_owner():
     # nohup'd build: parent is systemd --user (not a Cuttle host) — still CH-1821's.
     forest = P.build_forest([rec(10, 5, "1821", 100), rec(20, 2563, "1821", 105), rec(21, 20, "1821", 106)],
