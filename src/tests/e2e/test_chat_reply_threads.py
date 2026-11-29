@@ -307,3 +307,32 @@ def test_idle_steer_into_a_detached_run_is_a_new_message_not_a_reply(browser, st
     finally:
         page.close()
 
+
+
+def test_plain_send_the_server_steered_takes_the_steer_shape_live(browser, static_server):
+    """A bubble drawn as an ordinary send becomes a steer row when the server says it
+    steered it (reply or history sync), so the live view matches a reload."""
+    page, errors = _page(browser, static_server)
+    try:
+        page.evaluate('''() => {
+            add(row('user', 'Why the window?', { mid: 20 }));
+            add(row('assistant', 'Fixed; bench is running.', { mid: 21, turn: 'T5' }));
+            window.sent = add(row('user', '/claude also check the sights', {}));
+            add(row('assistant', 'Sights look fine.', { mid: 23, turn: 'T5' }));
+            window.boot();
+        }''')
+        # Drawn as a new turn: not part of the thread its answer joins.
+        assert 'thread-reply' not in page.evaluate('() => window.sent.className')
+        page.evaluate('''() => threads.stampSent(window.sent,
+            { steered: true, steer_idle: false, agent: 'claude', turn_id: 'T5', steer_id: 's9' })''')
+        cls = page.evaluate('() => window.sent.className')
+        assert 'is-steered' in cls and 'thread-reply--steer' in cls
+        assert page.locator('.chat-thread-bar').count() == 1
+        # History sync confirming it as an idle steer turns it back into its own message.
+        page.evaluate('''() => threads.stampSteer(window.sent,
+            { metadata: { steered: true, steer_idle: true, turn_id: 'T5' } })''')
+        assert page.evaluate('() => window.sent.dataset.steerIdle') == '1'
+        assert 'thread-reply' not in page.evaluate('() => window.sent.className')
+        assert not errors
+    finally:
+        page.close()

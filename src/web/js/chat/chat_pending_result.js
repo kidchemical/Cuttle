@@ -260,6 +260,7 @@
                     response: r.response || '',
                     session_id: r.session_id,
                     type: r.type,
+                    message_id: r.message_id,
                     query_id: r.query_id,
                     report_url: r.report_url,
                 };
@@ -344,6 +345,7 @@
             response: String(asst.content || ''),
             session_id: sessionId,
             type: asst.type || 'unknown',
+            message_id: asst.id,
             query_id: asst.query_id,
             report_url: asst.report_url,
             routing_badge: (meta && meta.routing_badge) || asst.routing_badge || undefined,
@@ -451,11 +453,10 @@
      *  cancelled turn); fns: { hasDomId(id), findControlClaim(crid, role)
      *  → 'exact' | 'role' | null, isCancelledText(content),
      *  claimableUnmarked(role, content), loadingThisSession,
-     *  replyShownFor(content), hasUnmarkedAssistant(),
-     *  alreadyOnScreen(role, content) }.
+     *  hasUnmarkedAssistant(), alreadyOnScreen(role, content) }.
      * Decisions: skip-invalid | update-in-place | claim-control |
-     *  skip-cancelled | skip-stopped | claim-unmarked | already-shown |
-     *  adopt-last | append-new | skip-dup-user | stamp-duplicate | append.
+     *  skip-cancelled | skip-stopped | claim-unmarked |
+     *  adopt-last | append-new | skip-dup-user | append.
      * The page applies the existing effect for each decision (in-place
      * update, id stamping, bubble claim/adopt/append) and accumulates the
      * appendedAssistant/addedAny/appendedNewAssistant flags exactly as
@@ -496,28 +497,15 @@
         if (fns.claimableUnmarked(msg.role, msg.content)) {
             return { decision: 'claim-unmarked' };
         }
-        // Local stream still owns this turn — don't append a second
-        // assistant bubble; the finish path adopts the server result.
-        if (fns.loadingThisSession && msg.role === 'assistant') {
-            if (fns.replyShownFor(msg.content)) return { decision: 'already-shown' };
-            // Prefer adopting the unmarked stream bubble even when the
-            // server text differs slightly — exact match already failed.
+        if (msg.role === 'assistant') {
+            // An optimistic reply from a path without a message ID can still
+            // be claimed. Saved replies with distinct IDs may repeat text.
             if (fns.hasUnmarkedAssistant()) return { decision: 'adopt-last' };
-            // No local bubble to claim (detached wait / lost SSE) — paint
-            // from history so the reply shows without refreshing.
-            return { decision: 'append-new' };
+            if (fns.loadingThisSession) return { decision: 'append-new' };
         }
         // Avoid a second copy of a user prompt already on screen.
         if (msg.role === 'user' && fns.alreadyOnScreen('user', msg.content)) {
             return { decision: 'skip-dup-user' };
-        }
-        // Stream already painted the reply; sync must not add a second
-        // bubble — stamp the unmarked bubble instead.
-        if (msg.role === 'assistant' && fns.alreadyOnScreen('assistant', msg.content)) {
-            return { decision: 'stamp-duplicate' };
-        }
-        if (msg.role === 'assistant' && fns.hasUnmarkedAssistant()) {
-            return { decision: 'adopt-last' };
         }
         return { decision: 'append' };
     }

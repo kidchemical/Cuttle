@@ -77,11 +77,11 @@ const mkWaitDeps = (o) => {
     sleep: clock.sleep, now: clock.now,
   } };
 };
-// hit + consume + exact shaped return (ORACLE waiterHit)
+// Hit + consume, preserving the saved message ID.
 {
   const { log, deps } = mkWaitDeps({ pending: [{ success: true, pending: true,
     result: { success: true, response: 'hi', session_id: 's1',
-      type: 'chat', query_id: 'q', report_url: 'r' } }] });
+      type: 'chat', message_id: 18, query_id: 'q', report_url: 'r' } }] });
   out.waiterHit = await PR.waitForPendingResult('s1',
     { waitMs: 9000, pollMs: 4000 }, deps);
   out.waiterHitConsume = log.consume;
@@ -250,7 +250,6 @@ const mkFns = (o) => ({
   isCancelledText: (t) => /cancelled/i.test(String(t || '')),
   claimableUnmarked: (role, c) => !!(o.unmarked || {})[role + '|' + c],
   loadingThisSession: !!o.loading,
-  replyShownFor: (c) => !!(o.shown || {})[c],
   hasUnmarkedAssistant: () => !!o.anyUnmarked,
   alreadyOnScreen: (role, c) => !!(o.screen || {})[role + '|' + c],
 });
@@ -279,16 +278,16 @@ out.clsStopped = cls({ id: 7, role: 'assistant', content: 'live reply' },
   { stopped: true }, mkFns({}));
 out.clsClaimUnmarked = cls({ id: 8, role: 'assistant', content: 'dup?' },
   {}, mkFns({ unmarked: { 'assistant|dup?': 1 } }));
-out.clsShown = cls({ id: 8, role: 'assistant', content: 'on screen' },
-  {}, mkFns({ loading: true, shown: { 'on screen': 1 } }));
+out.clsSameId = cls({ id: 8, role: 'assistant', content: 'changed' },
+  {}, mkFns({ loading: true, domIds: [8] }));
 out.clsAdoptLoading = cls({ id: 8, role: 'assistant', content: 'server text' },
   {}, mkFns({ loading: true, anyUnmarked: true }));
 out.clsAppendNew = cls({ id: 8, role: 'assistant', content: 'server text' },
   {}, mkFns({ loading: true }));
 out.clsDupUser = cls({ id: 3, role: 'user', content: 'same prompt' },
   {}, mkFns({ screen: { 'user|same prompt': 1 } }));
-out.clsStampDup = cls({ id: 8, role: 'assistant', content: 'streamed' },
-  {}, mkFns({ screen: { 'assistant|streamed': 1 } }));
+out.clsSameTextNewId = cls({ id: 8, role: 'assistant', content: 'streamed' },
+  {}, mkFns({ domIds: [7], screen: { 'assistant|streamed': 1 } }));
 out.clsAdoptIdle = cls({ id: 8, role: 'assistant', content: 'fresh' },
   {}, mkFns({ anyUnmarked: true }));
 out.clsAppendIdle = cls({ id: 8, role: 'assistant', content: 'fresh' },
@@ -522,10 +521,9 @@ def _run():
 @node_only
 def test_waiter_hit_consume_and_shape():
     res = _run()
-    # ORACLE waiterHit: exact shaped return from pre-change execution.
     assert res["waiterHit"] == {
         "success": True, "response": "hi", "session_id": "s1",
-        "type": "chat", "query_id": "q", "report_url": "r",
+        "type": "chat", "message_id": 18, "query_id": "q", "report_url": "r",
     }
     assert res["waiterHitConsume"] == ["s1"]
 
@@ -558,16 +556,14 @@ def test_waiter_transient_and_miss():
 @node_only
 def test_history_recovery_match():
     res = _run()
-    # ORACLE recoverMatch / recoverTrailing / recoverPainted /
-    # recoverCancelled from pre-change execution.
     assert res["recoverMatch"] == {
         "success": True, "response": "matched reply", "session_id": "s1",
-        "type": "chat", "query_id": "qq", "usage": {"t": 5},
+        "type": "chat", "message_id": 2, "query_id": "qq", "usage": {"t": 5},
     }
     assert res["recoverLimit"] == 20
     assert res["recoverTrailing"] == {
         "success": True, "response": "trailing", "session_id": "s1",
-        "type": "chat",
+        "type": "chat", "message_id": 9,
     }
     assert res["recoverPainted"] is None
     assert res["recoverCancelled"] is None
@@ -577,7 +573,7 @@ def test_history_recovery_match():
     # branch (pre-change behavior, preserved exactly).
     assert res["recoverNoMatch"] == {
         "success": True, "response": "wrong turn", "session_id": "s1",
-        "type": "chat",
+        "type": "chat", "message_id": 2,
     }
     assert res["retries"] == ["late", 2]
     assert res["retriesStopped"] == [None, 0]
@@ -596,11 +592,11 @@ def test_sync_classification():
     assert res["clsCancelled"] == "skip-cancelled"
     assert res["clsStopped"] == "skip-stopped"
     assert res["clsClaimUnmarked"] == "claim-unmarked"
-    assert res["clsShown"] == "already-shown"
+    assert res["clsSameId"] == "update-in-place"
     assert res["clsAdoptLoading"] == "adopt-last"
     assert res["clsAppendNew"] == "append-new"
     assert res["clsDupUser"] == "skip-dup-user"
-    assert res["clsStampDup"] == "stamp-duplicate"
+    assert res["clsSameTextNewId"] == "append"
     assert res["clsAdoptIdle"] == "adopt-last"
     assert res["clsAppendIdle"] == "append"
     assert res["clsAppendUser"] == "append"

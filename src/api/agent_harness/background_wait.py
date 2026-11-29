@@ -559,8 +559,14 @@ def is_detached_working(chat_session_id: Any) -> bool:
     return bool(wait and wait.phase == "working")
 
 
-def steer_detached(chat_session_id: Any, agent_id: Optional[str], text: str) -> Optional[Dict[str, Any]]:
-    """Steer ``text`` into this chat's detached run; None when there is none or it refused."""
+def steer_detached(chat_session_id: Any, agent_id: Optional[str], text: str, *,
+                   persist: Optional[Callable[[Dict[str, Any]], None]] = None) -> Optional[Dict[str, Any]]:
+    """Steer ``text`` into this chat's detached run; None when there is none or it refused.
+
+    ``persist(info)`` saves the steered user row. It runs before the working
+    phase opens the answer's row, so the answer is always saved below the
+    message it answers.
+    """
     wait = detached_wait(chat_session_id, agent_id) if agent_id else None
     if wait is None:
         return None
@@ -598,6 +604,10 @@ def steer_detached(chat_session_id: Any, agent_id: Optional[str], text: str) -> 
         # pending — ``delivered`` is only ever a confirmed echo.
         accepted_detached(info.get("steer_id"))
     wait.log("status", f"Message steered in: {(text or '').strip()[:500]}")
-    # The answer is on its way: show the typing bubble now, not at the echo.
-    wait.working(f"{wait.label} is answering your message…", force=True)
+    try:
+        if persist is not None:
+            persist(info)
+    finally:
+        # The answer is on its way: show the typing bubble now, not at the echo.
+        wait.working(f"{wait.label} is answering your message…", force=True)
     return info
