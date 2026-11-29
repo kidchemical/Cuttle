@@ -140,6 +140,13 @@ def normalize_action_form_spec(
 
     raw_mode = str(spec.get("mode") or "choice").strip().lower()
     mode = raw_mode if raw_mode in _VALID_MODE else "choice"
+    if mode == "choice" and any(
+        spec.get(k) is True or str(spec.get(k)).strip().lower() == "true"
+        for k in ("multi", "multiple")
+    ):
+        # `"mode": "choice", "multi": true` means checkboxes; a radio card
+        # would silently allow only one pick.
+        mode = "multi"
     lock = str(spec.get("lock") or "form").strip().lower()
     if lock not in _VALID_LOCK:
         lock = "form"

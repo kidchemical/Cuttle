@@ -410,6 +410,30 @@ def test_normalize_infers_mode_from_body_shape(raw, mode, option_ids, field_ids)
     assert spec["resume"] is True
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"mode": "choice", "multi": True},
+        {"mode": "choice", "multiple": True},
+        {"multi": "true"},  # mode omitted defaults to choice
+    ],
+)
+def test_normalize_choice_with_multi_flag_becomes_multi(raw):
+    opts = [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}]
+    spec = normalize_action_form_spec({"title": "Pick", "resume": True, "options": opts, **raw})
+    assert spec is not None
+    assert spec["mode"] == "multi"
+    assert [o["id"] for o in spec["options"]] == ["a", "b"]
+    runs = build_runs_from_submission(spec, {"options": ["a", "b"]})
+    assert [r["option_id"] for r in runs] == ["a", "b"]
+
+
+def test_normalize_choice_with_multi_false_stays_choice():
+    spec = normalize_action_form_spec(
+        {"mode": "choice", "multi": False, "options": [{"id": "a", "label": "A"}]})
+    assert spec is not None and spec["mode"] == "choice"
+
+
 def test_normalize_bare_restart_action_becomes_restart_chooser():
     spec = normalize_action_form_spec({"action": "flask.restart", "mode": "graceful"})
     assert spec is not None
