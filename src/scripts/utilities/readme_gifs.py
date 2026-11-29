@@ -197,8 +197,8 @@ class Recorder:
             self.windows.append((self._start, time.time()))
         self._start = None
 
-    def save(self, path: Path, *, crossfade: int = 0, quality: int = 72, backdrop=None,
-             raw_video: Path | None = None) -> None:
+    def save(self, path: Path, *, crossfade: int = 0, quality: int = 72, max_width: int | None = 1280,
+             backdrop=None, raw_video: Path | None = None) -> None:
         self.cdp.send("Page.stopScreencast")
         times = [t for t, _ in self.frames]
         segments = []
@@ -241,6 +241,14 @@ class Recorder:
         durations[-1] += 1200
         if backdrop is not None:
             images = [backdrop.compose(im) for im in images]
+        if max_width:
+            scaled = []
+            for im in images:
+                if im.width > max_width:
+                    nh = int(im.height * max_width / im.width)
+                    im = im.resize((max_width, nh), Image.Resampling.LANCZOS)
+                scaled.append(im)
+            images = scaled
         images[0].save(path, save_all=True, append_images=images[1:], duration=durations,
                        loop=0, quality=quality, method=4)
         secs = sum(durations) / 1000
@@ -453,8 +461,14 @@ def record_customize(browser, auth_state: dict, base: str, chats: dict) -> None:
             images.append(bd.compose(Image.blend(im, nxt, (k + 1) / (anim_fade + 1))))
             durations.append(round(1000 / anim_fps))
     path = OUT / "customize.webp"
+    # Cap README weight: 1280-wide, quality ~40 (matches checked-in demos).
+    images = [
+        im.resize((1280, int(im.height * 1280 / im.width)), Image.Resampling.LANCZOS)
+        if im.width > 1280 else im
+        for im in images
+    ]
     images[0].save(path, save_all=True, append_images=images[1:], duration=durations, loop=0,
-                   quality=58, method=4)
+                   quality=40, method=4)
     print(f"wrote {path.relative_to(rs.REPO)} — {len(images)} frames, {sum(durations) / 1000:.1f}s, "
           f"{path.stat().st_size // 1024} KB")
 
@@ -525,7 +539,8 @@ def record_multiplex(browser, auth_state: dict, base: str, chats: dict) -> None:
     demo.caption(None)
     demo.wait(0.4)
     rec.stop()
-    rec.save(OUT / "multiplex.webp", crossfade=2, quality=75, backdrop=backdrop(browser, "multiplex"),
+    rec.save(OUT / "multiplex.webp", crossfade=2, quality=40, max_width=1280,
+             backdrop=backdrop(browser, "multiplex"),
              raw_video=rs.RAW / "multiplex.webm")
     page.context.close()
 
