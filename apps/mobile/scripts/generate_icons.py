@@ -107,7 +107,9 @@ def main() -> None:
     logo = Image.open(SRC)
     mascot = extract_mascot(logo)
     ASSETS_OUT.mkdir(parents=True, exist_ok=True)
+    # Local rebuild convenience copies (mobile UI imports src/img/cuttle-mascot.png).
     mascot.save(ASSETS_OUT / "mascot.png")
+    mascot.save(ROOT / "src" / "img" / "cuttle-mascot.png")
 
     # Master icons
     icon_1024 = fit_on_canvas(mascot, 1024, scale=0.78)
@@ -151,6 +153,7 @@ def main() -> None:
     chat = fit_chat_avatar(mascot, 512, zoom=1.12)
     chat_out = ROOT / "src" / "img" / "cuttle-avatar.png"
     chat.save(chat_out)
+    # Optional local copy under assets/icon; not tracked (canonical is src/img).
     chat.save(ASSETS_OUT / "chat-avatar.png")
     print(f"Wrote chat avatar: {chat_out}")
 

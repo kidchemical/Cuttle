@@ -167,17 +167,25 @@ def steered_user_meta(info: Dict[str, Any]) -> Dict[str, Any]:
     return meta
 
 
-def steer_chat(session_id: Any, message: str) -> Dict[str, Any]:
+def steer_chat(session_id: Any, message: str,
+               persist: Optional[Callable[[Dict[str, Any]], None]] = None) -> Dict[str, Any]:
     """Steer ``message`` into the chat's live run: its detached background run, else its live turn.
 
     The detached path also shows the working-phase typing bubble and stamps
     the turn the steer joined; ``steer.steer`` alone does neither.
+    ``persist(meta)`` saves the steered user row, once, when the steer landed.
     """
     from api.agent_harness import steer
     from api.agent_harness.background_wait import steer_detached
 
-    info = steer_detached(session_id, steer.active_agent(session_id), message)
-    return info if info is not None else steer.steer(session_id, message)
+    save = (lambda info: persist(steered_user_meta(info))) if persist is not None else None
+    info = steer_detached(session_id, steer.active_agent(session_id), message, persist=save)
+    if info is not None:
+        return info
+    info = steer.steer(session_id, message)
+    if save is not None and info.get("steered"):
+        save(info)
+    return info
 
 
 def _steer_into_background(
@@ -196,10 +204,10 @@ def _steer_into_background(
         return None
     from api.agent_harness.background_wait import steer_detached
 
-    info = steer_detached(prepared.session_id, sel.agent_id, sel.prompt or "")
+    info = steer_detached(prepared.session_id, sel.agent_id, sel.prompt or "",
+                          persist=lambda i: persist_steered_user(steered_user_meta(i)))
     if info is None:
         return None
-    persist_steered_user(steered_user_meta(info))
     return {
         "success": True,
         "response": "",
@@ -207,6 +215,9 @@ def _steer_into_background(
         "steered": True,
         "agent": info.get("agent"),
         "steer_idle": bool(info.get("background_idle")),
+        "turn_id": info.get("turn_id"),
+        "steer_id": info.get("steer_id"),
+        "delivered": bool(info.get("delivered")),
         "session_id": prepared.session_id,
         "type": "background_steer",
     }

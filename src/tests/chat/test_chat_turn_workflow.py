@@ -194,6 +194,31 @@ def test_stream_finalize_orders_claim_run_save_release_and_parks_result(
     assert parked and parked["response"] == "streamed!"
 
 
+def test_stream_display_and_pending_endpoint_keep_saved_message_id(workflow_env, monkeypatch):
+    wca, _db = workflow_env
+    from api import chat_delivery, chat_turn_workflow
+
+    sid = "seam-message-id"
+
+    def save_reply(result):
+        result["message_id"] = 17
+
+    monkeypatch.setattr(chat_turn_workflow, "rewrite_assistant_response_actions",
+                        lambda result, *_: {**result, "response": "rewritten"})
+    monkeypatch.setattr(wca, "_require_session_actor", lambda _: (USER, sid, None))
+    events = list(chat_turn_workflow.run_agent_stream_turn(
+        sid, delivery=chat_delivery, persist_user=lambda: None,
+        run=lambda _: {"success": True, "response": "original"},
+        make_saver=lambda: save_reply, notify_mobile=None,
+    ))
+    assert events[-1] == ("done", {"success": True, "response": "rewritten", "message_id": 17})
+
+    reply = wca.app.test_client().get(f"/api/chat-pending-result?session_id={sid}&consume=1")
+    assert reply.status_code == 200
+    assert reply.json["result"]["response"] == "original"
+    assert reply.json["result"]["message_id"] == 17
+
+
 # --------------------------------------------------------------------------
 # Architectural pin: owners never import the entry module back
 # --------------------------------------------------------------------------
@@ -315,18 +340,18 @@ def test_owner_pipeline_lane_keeps_failure_text_but_skips_supersede():
     assert chat_delivery.is_busy("seam-own5") is False
 
 
-def test_owner_pipeline_body_carries_query_report_run_usage():
+def test_owner_pipeline_body_carries_saved_message_id_and_run_metadata():
     from api import chat_turn_workflow as wf
 
     body = wf.build_pipeline_body(
-        {"success": True, "response": "r", "query_id": "q", "report_url": "u",
+        {"success": True, "response": "r", "message_id": 17, "query_id": "q", "report_url": "u",
          "cursor_run": {"a": 1}},
         "seam-own6",
         usage_meta_fn=lambda _r: {"tokens": 5},
     )
     assert body == {
         "success": True, "response": "r", "session_id": "seam-own6",
-        "type": "pipeline_execution", "query_id": "q", "report_url": "u",
+        "type": "pipeline_execution", "message_id": 17, "query_id": "q", "report_url": "u",
         "cursor_run": {"a": 1}, "usage": {"tokens": 5},
     }
 

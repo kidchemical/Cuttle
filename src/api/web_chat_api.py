@@ -1663,15 +1663,12 @@ def chat_steer():
         if err:
             return err
 
-    from api.chat_coordinator import steer_chat as steer_live_turn, steered_user_meta
+    from api.chat_coordinator import steer_chat as steer_live_turn
 
-    info = steer_live_turn(db_sid if db_sid is not None else sid, message)
-    if info.get('steered') and db_sid is not None:
-        _persist_auth_user_message(
-            db_sid,
-            message,
-            steered_user_meta(info),
-        )
+    info = steer_live_turn(
+        db_sid if db_sid is not None else sid, message,
+        persist=(lambda meta: _persist_auth_user_message(db_sid, message, meta)) if db_sid is not None else None,
+    )
     return jsonify({'success': True, **info})
 
 
@@ -1854,12 +1851,6 @@ def chat_pending_result():
     if err:
         return err
 
-    bare = sid[len('db_session_'):] if sid.startswith('db_session_') else sid
-    try:
-        db_sid = int(bare)
-    except (TypeError, ValueError):
-        db_sid = None
-
     from api import chat_delivery
     # Never hand over a parked reply while this chat is still generating —
     # leftovers from a prior turn would make the UI chirp and drop the typing
@@ -1898,6 +1889,7 @@ def chat_pending_result():
             'response': result.get('response', '') or '',
             'session_id': sid,
             'type': result.get('type', 'unknown'),
+            'message_id': result.get('message_id'),
             'query_id': result.get('query_id'),
             'report_url': result.get('report_url'),
         },

@@ -34,7 +34,7 @@
    host: { doc, win, container(), sessionId(), storage, escapeHtml,
            renderHandleLink(handle), avatarHtml(avatar),
            isFollowingLatest(), revealTop(el),
-           isStudio(), liveSteers(), liveTurnId() }
+           isStudio(), liveSteers(), liveTurnId(), steerBadgeHtml(agent) }
    Loaded after chat_thread_model.js, before chat_page.js.
    ================================================================ */
 (function (root) {
@@ -359,9 +359,11 @@
         }
 
         /**
-         * A steer row learned its saved state (history sync, optimistic claim):
-         * copy the receipt and turn id from the server message onto the row and
-         * re-paint. Safe for any row; non-steer messages are left alone.
+         * A row learned its saved state (history sync, optimistic claim): copy the
+         * steer flags, receipt and turn id from the server message onto the row and
+         * re-settle. A bubble drawn as an ordinary send becomes a steer row here
+         * when the server steered it into a background run, so the live view
+         * matches a reload. Safe for any row; non-steer messages are left alone.
          */
         function stampSteer(el, msg) {
             if (!el || !msg) return;
@@ -369,11 +371,37 @@
             if (typeof meta === 'string') {
                 try { meta = JSON.parse(meta); } catch (_) { meta = null; }
             }
-            if (!meta || typeof meta !== 'object' || !meta.steer) return;
-            el.__cuttleSteer = meta.steer;
+            if (!meta || typeof meta !== 'object' || !(meta.steered || meta.steer)) return;
+            const before = el.className + '|' + (el.dataset.steerIdle || '') + '|' + (el.dataset.turnId || '');
+            if (!el.classList.contains('is-steered')) {
+                el.classList.add('is-steered');
+                const group = el.querySelector('.message-sender-group');
+                if (group && typeof h.steerBadgeHtml === 'function') {
+                    group.insertAdjacentHTML('beforeend', h.steerBadgeHtml(meta.steered_agent));
+                }
+            }
+            if (meta.steer_idle) el.dataset.steerIdle = '1';
+            else delete el.dataset.steerIdle;
+            if (meta.steer) el.__cuttleSteer = meta.steer;
             const turnId = meta.turn_id || msg.turn_id;
             if (turnId) el.dataset.turnId = String(turnId);
-            refreshReceipts();
+            const after = el.className + '|' + (el.dataset.steerIdle || '') + '|' + (el.dataset.turnId || '');
+            if (before !== after) reconcile();
+            else refreshReceipts();
+        }
+
+        /**
+         * The `/api/chat` reply says this send was steered into the chat's
+         * background run (`steered`, `steer_idle`, `turn_id`, `steer_id`): give
+         * the bubble already on screen the same shape history will load.
+         */
+        function stampSent(el, reply) {
+            if (!el || !reply || !reply.steered) return;
+            const M = model();
+            stampSteer(el, { metadata: {
+                steered: true, steer_idle: !!reply.steer_idle, steered_agent: reply.agent, turn_id: reply.turn_id,
+                steer: el.__cuttleSteer || (M && M.sentReceipt && M.sentReceipt(reply)) || undefined,
+            } });
         }
 
         function priorKeys(els) {
@@ -713,7 +741,7 @@
                 .catch(() => enabled);
         }
 
-        return { start, setEnabled, syncFlag, reconcile, reveal, refreshReceipts, stampSteer, flush: flushSave,
+        return { start, setEnabled, syncFlag, reconcile, reveal, refreshReceipts, stampSteer, stampSent, flush: flushSave,
             resetView: (id) => loadSession(id == null ? null : String(id)) };
     }
 

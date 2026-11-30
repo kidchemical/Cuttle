@@ -153,13 +153,13 @@ def test_toast_module_supports_achievement_cards():
     assert "cuttle-toast-achievement" in src
 
 
-def test_chime_asset_exists_and_is_copied_for_electron():
+def test_chime_asset_exists_for_web_and_electron_fallback():
     web_wav = REPO / "src" / "web" / "sounds" / "achievement-unlock.wav"
-    electron_wav = REPO / "electron" / "assets" / "achievement-unlock.wav"
     assert web_wav.exists() and web_wav.stat().st_size > 1000
-    # electron/assets is checked in, not generated — the copies must match.
-    assert electron_wav.exists()
-    assert electron_wav.read_bytes() == web_wav.read_bytes()
+    # Electron resolves allowlisted SFX from electron/assets first, then
+    # falls back to src/web/sounds — keep a single canonical copy in web.
+    electron_wav = REPO / "electron" / "assets" / "achievement-unlock.wav"
+    assert not electron_wav.exists()
 
 
 def test_electron_sfx_playback_is_allowlisted():

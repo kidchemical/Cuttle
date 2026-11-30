@@ -8656,7 +8656,6 @@
                         isCancelledText: (text) => isCancelledAgentText(text),
                         claimableUnmarked: (role, content) => !!claimUnmarkedMessageEl(role, content),
                         loadingThisSession: isLoadingThisSession(),
-                        replyShownFor: (content) => turnAlreadyShowsAssistantReply(content),
                         hasUnmarkedAssistant: () => !!claimLastUnmarkedAssistantEl(),
                         alreadyOnScreen: (role, content) => uiAlreadyHasMessage(role, content),
                     }
@@ -8707,22 +8706,12 @@
                         }
                         continue;
                     }
-                    case 'already-shown':
-                        appendedAssistant = true;
-                        continue;
                     case 'adopt-last': {
                         const adopted = claimLastUnmarkedAssistantEl();
                         if (adopted) {
                             stampAssistantElFromServer(adopted, msg);
                             appendedAssistant = true;
                         }
-                        continue;
-                    }
-                    case 'stamp-duplicate': {
-                        const stamped = claimUnmarkedMessageEl('assistant', msg.content)
-                            || claimLastUnmarkedAssistantEl();
-                        if (stamped) stampAssistantElFromServer(stamped, msg);
-                        appendedAssistant = true;
                         continue;
                     }
                     case 'append-new':
@@ -10386,6 +10375,7 @@
             // page gathers the snapshot (turn identity / cancellation / busy)
             // and applies the matching effect below. Branch order lives in
             // the owner; do not re-derive it here.
+            if (data && data.steered && data.no_reply && canPaintTurnHere()) replyThreads.stampSent(claimUnmarkedMessageEl('user', message), data);
             const finalizeDisp = CuttleChatPendingResult.classifyTurnFinalize({
                 canPaint: canPaintTurnHere(),
                 stopped: stopState.userStopped,
@@ -10433,6 +10423,7 @@
                     ) {
                         activity.addMessage(readyBody, 'assistant', {
                             report_url: data.report_url,
+                            message_id: data.message_id,
                             timestamp: Date.now(),
                         });
                     }
@@ -10619,13 +10610,13 @@
                         syncSessionMessagesFromServer();
                     }
                 } else
-                // Add assistant response with query log link if available
-                // (skip if this turn already shows that reply — not a prior bubble)
-                if (!turnAlreadyShowsAssistantReply(data.response)) {
+                // Saved replies are reconciled by ID in addMessageToUI.
+                if (data.message_id != null || !turnAlreadyShowsAssistantReply(data.response)) {
                     const assistantTs = Date.now();
                     activity.addMessage(data.response, 'assistant', {
                         report_url: data.report_url,
-                                message_id: data.message_id || undefined,
+                        message_id: data.message_id,
+                        query_id: data.query_id,
                         timestamp: assistantTs,
                         slash_command: assistantSlash || undefined,
                         slash_command_failed: assistantFailed,
@@ -10638,7 +10629,6 @@
                         stampAssistantElFromServer(existing, {
                             content: data.response,
                             report_url: data.report_url,
-                                message_id: data.message_id || undefined,
                             routing_badge: data.routing_badge || undefined,
                             usage: normalizeUsagePayload(data.usage) || undefined,
                         });
@@ -10988,6 +10978,13 @@
     function addMessageToUI(content, role, opts = {}) {
         const messagesContainer = document.getElementById('chatMessages');
         if (!messagesContainer) return null;
+
+        if (role === 'assistant' && opts.message_id != null && opts.message_id !== '') {
+            const existing = messagesContainer.querySelector(
+                `.message.assistant[data-message-id="${CSS.escape(String(opts.message_id))}"]`
+            );
+            if (existing) return existing;
+        }
 
         // Durable chat-log notices (project change, stop, model) — same chrome as
         // live addSystemMessage, restored from auth DB on refresh / sync.
@@ -11455,7 +11452,7 @@
         isFollowingLatest: () => transcriptNav.isFollowingLatest(), revealTop: (el) => transcriptNav.revealMessageTop(el),
         isStudio: () => !!(window.CuttleChatDisplay && CuttleChatDisplay.isStudio()),
         liveSteers: () => (liveSteersNow() || {}).steers || null,
-        liveTurnId: () => (liveSteersNow() || {}).turnId || '',
+        liveTurnId: () => (liveSteersNow() || {}).turnId || '', steerBadgeHtml,
     });
     replyThreads.start(true);
     replyThreads.syncFlag((u, o) => fetch(u, o));
@@ -11703,10 +11700,11 @@
                     if (recovered && String(recovered.response || '').trim()) {
                         if (consumeCancelledAgentReply(recovered.response)) {
                             finishLocalStreamFromServerSync();
-                        } else if (!turnAlreadyShowsAssistantReply(recovered.response)) {
+                        } else if (recovered.message_id != null || !turnAlreadyShowsAssistantReply(recovered.response)) {
                             addMessageToUI(recovered.response, 'assistant', {
                                 report_url: recovered.report_url,
                                 query_id: recovered.query_id,
+                                message_id: recovered.message_id,
                                 timestamp: Date.now(),
                                 routing_badge: recovered.routing_badge || undefined,
                                 usage: normalizeUsagePayload(recovered.usage) || undefined,

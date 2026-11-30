@@ -9,10 +9,8 @@ parse path in ``fetchChatPayload`` is genuine — only the bytes are
 scripted.
 
 The transport models abort explicitly (the request AbortSignal errors
-the stream; ``reader.cancel()`` is observed), and the fake
-history/pending-recovery endpoints stay EMPTY (no parked rows), so any
-painted reply must have arrived through the stream under test —
-recovery can never conceal which stream events the page received.
+the stream; ``reader.cancel()`` is observed). The fake history and pending
+endpoints serve replies only in tests that explicitly stage them.
 
 Desired single-response contract: one retained native read spans the
 8 s timeout ticks, so a response pushed after a tick satisfies the same
@@ -182,9 +180,8 @@ class StreamWorld:
         self.next_id = 2
         self.chat_posts = []
         self.cancel_posts = []
-        # Every parked-recovery poll served and the shape returned: the
-        # fixture only ever serves the empty shape, so a painted reply
-        # provably arrived through the stream under test.
+        self.pending_result = None
+        # Tests can tell whether an answer arrived through the stream or recovery.
         self.pending_served = []
         self._iso = IsolatedAPI()
         self.iso_requests = self._iso.requests
@@ -195,9 +192,11 @@ class StreamWorld:
         req = route.request
         path = urlparse(req.url).path
         if "pending-result" in path:
-            self.pending_served.append({"path": path, "empty": True})
+            result = self.pending_result
+            self.pending_served.append({"path": path, "empty": result is None})
             route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps({"success": True, "data": []}))
+                          body=json.dumps({"success": True, "pending": result is not None,
+                                           "result": result}))
             return
         if req.method == "POST" and path == "/api/chat-cancel":
             try:
@@ -339,6 +338,68 @@ def test_short_delay_streams_live_positive_control(browser, static_server):
         assert state["streams"] == 1, \
             "exactly one stream transport must serve the turn"
         assert json.loads(state["lastBody"] or "{}").get("stream") is True
+        assert errors == []
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("delivery", ["stream", "parked"])
+@pytest.mark.parametrize("history_first", [True, False])
+def test_reply_is_painted_once_when_completion_and_history_arrive(
+        browser, static_server, delivery, history_first):
+    world = StreamWorld()
+    page, frame, errors = _open_stream(browser, static_server, world)
+    try:
+        # Pause the browser after it receives the reply so either the local
+        # completion or a real history sync can paint the saved row first.
+        _js(frame, """() => {
+            const owner = window.CuttleChatPendingResult;
+            const hold = new Promise(resolve => { window.releaseReply = resolve; });
+            const method = %s;
+            const receive = owner[method];
+            owner[method] = async (...args) => {
+                const reply = await receive(...args);
+                document.documentElement.dataset.replyReceived = '1';
+                await hold;
+                return reply;
+            };
+            window.sentReply = window.sendMessage({ text: 'find the boots' });
+        }""" % json.dumps("shapeStreamFinalResult" if delivery == "stream"
+                           else "recoverAfterStreamDetach"))
+        frame.locator('#typing-indicator').wait_for(state='visible')
+        reply = {"success": True, "response": "**Boots found.**", "session_id": 42,
+                 "message_id": 3, "query_id": "boots-turn"}
+        if delivery == "stream":
+            _push_text(frame, _session_frame() + _frame({"type": "response", **reply}))
+        else:
+            world.pending_result = reply
+            _js(frame, "() => window.__streamClose()")
+        frame.locator('html[data-reply-received="1"]').wait_for()
+        saved = frame.locator('#chatMessages .assistant[data-message-id="3"]')
+        finish_send = "async () => { window.releaseReply(); await window.sentReply; }"
+        if not history_first:
+            _js(frame, finish_send)
+            saved.wait_for(state='visible')
+
+        world.history.extend([
+            {"id": 2, "role": "user", "content": "find the boots", "timestamp": time.time()},
+            {"id": 3, "role": "assistant", "content": "Boots found.", "timestamp": time.time(),
+             "metadata": {"turn_id": "boots-turn", "query_id": "boots-turn"}},
+        ])
+        _js(frame, "() => window.dispatchEvent(new FocusEvent('focus'))")
+        frame.locator('.assistant[data-message-id="3"][data-raw-content="Boots found."]').wait_for(state='visible')
+        if history_first:
+            _js(frame, finish_send)
+        assert _assistant_count(frame) == 1
+        assert saved.locator('.message-content').inner_text().strip() == "Boots found."
+        assert saved.locator('.chat-thread-toggle').count() == 0
+
+        # A separately saved follow-up can repeat the same text. Its row ID
+        # keeps it distinct while its turn ID keeps it in the reply thread.
+        world.history.append({**world.history[-1], "id": 4})
+        _js(frame, "() => window.dispatchEvent(new FocusEvent('focus'))")
+        frame.locator('#chatMessages .thread-reply--followup[data-message-id="4"]').wait_for(state='attached')
+        assert _assistant_count(frame) == 2
         assert errors == []
     finally:
         page.close()

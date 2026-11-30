@@ -1,7 +1,7 @@
 """Capture README screenshots (WebP) of the running web UI into docs/media/.
 
 Signs in as the reusable Cuttle Demo guest (so no real chats appear), seeds demo chats with
-fake content, captures them in the Light theme at 2x, frames each capture as a
+fake content, captures them in the Graphite theme at 2x, frames each capture as a
 landing-page style promo (see readme_promo.py), then soft-deletes the demo chats.
 The IDE shot runs against a throwaway demo project (readme_demo_ide.py).
 
@@ -38,7 +38,7 @@ import readme_promo as promo  # noqa: E402
 
 OUT = REPO / "docs" / "media"
 RAW = REPO / "temp" / "readme_raw"
-THEME = "light"
+THEME = "graphite"
 SCALE = 2
 VIEWPORT = {"width": 1440, "height": 900}
 CHAT_VIEWPORT = {"width": 1180, "height": 900}
@@ -55,6 +55,7 @@ CAPTURE_CSS = ".pending-changes-host,.chat-jump-bottom{display:none!important}"
 CAPTURE_INIT = """(() => {
   localStorage.setItem('theme', '%s');
   localStorage.setItem('cuttleVideoBackgroundEnabled', '0');
+  localStorage.setItem('cuttleAutoUpdateChecks', '0');
   if (location.port !== '8080') return;
   const add = () => { const s = document.createElement('style'); s.textContent = '%s'; document.head.appendChild(s); };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', add) : add();

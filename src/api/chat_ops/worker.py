@@ -860,6 +860,14 @@ def _poll_units():
                       f"-> resume queued on chat {done.get('chat_session_id')}", flush=True)
     except Exception as exc:
         print(f'[CHAT OPS] unit watch poll failed: {type(exc).__name__}: {exc}', flush=True)
+    # Flask only (process attribution needs Flask as the host): detached work a
+    # turn left with nothing watching it gets a pid watch here.
+    try:
+        from api.jobs.unwatched import sweep
+        for done in sweep():
+            print(f"[CHAT OPS] watching unwatched background pid {done['pid']} for chat {done['chat']}", flush=True)
+    except Exception as exc:
+        print(f'[CHAT OPS] unwatched-process sweep failed: {type(exc).__name__}: {exc}', flush=True)
 
 
 def _unit_watch_tick(now=None):

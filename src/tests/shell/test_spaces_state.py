@@ -263,3 +263,23 @@ def test_auto_space_label_is_first_chat_title():
     assert res["blank"] == "Space 2"
     assert res["first"] == "Fix login"
     assert res["long"] == 60
+
+
+@node_only
+def test_auto_label_titles_drop_agent_slash_prefix():
+    """Shell title cache cleans titles with no palette deps (`{}`)."""
+    import os
+    slash_js = REPO_ROOT / "src" / "web" / "js" / "chat" / "chat_slash.js"
+    proc = subprocess.run(
+        ["node", "-e",
+         "globalThis.window=globalThis;require(process.env.SLASH_JS);"
+         "const p=(t)=>window.CuttleChatSlash.parseTitleSlashChips(t,{}).body;"
+         "process.stdout.write(JSON.stringify(["
+         "p('/claude Fix login'),p('/codex /plan Refactor x'),p('/cursor'),p('Plain')]))"],
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
+        env={"PATH": os.environ["PATH"], "SLASH_JS": str(slash_js)},
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == ["Fix login", "Refactor x", "", "Plain"]
+    shell = (REPO_ROOT / "src" / "web" / "app_shell.html").read_text(encoding="utf-8")
+    assert shell.index("/js/chat/chat_slash.js") < shell.index("/js/shell/shell_spaces.js")

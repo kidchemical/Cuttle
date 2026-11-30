@@ -70,6 +70,25 @@ def test_managed_cmdline_only_matches_the_real_host_scripts():
     assert not P._managed_cmdline("grep -rn cuttle_daemon.py .")
 
 
+def test_a_harness_workers_children_are_not_detached(monkeypatch):
+    worker = ("/home/u/.local/share/cursor-agent/versions/1/node "
+              "/home/u/.local/share/cursor-agent/versions/1/index.js worker-server")
+    assert P._harness_worker_cmdline(worker)
+    assert not P._harness_worker_cmdline("npm exec typescript-language-server --stdio")
+    assert not P._harness_worker_cmdline("vim /home/u/.local/share/cursor-agent/notes worker-server.md")
+
+    class Proc:
+        def __init__(self, pid):
+            assert pid == 50
+
+        def cmdline(self):
+            return worker.split()
+
+    monkeypatch.setattr(psutil, "Process", Proc)
+    monkeypatch.setattr(P, "scan", lambda max_age=0: [rec(60, 50, "7", cmdline="npm exec typescript-language-server")])
+    assert P.forest()["7"]["roots"][0]["detached"] is False
+
+
 @pytest.fixture
 def marked_child():
     """A real child process carrying a Cuttle run marker, with a grandchild."""

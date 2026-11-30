@@ -207,7 +207,7 @@ def build_pipeline_body(
     *,
     usage_meta_fn: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]],
 ) -> Dict[str, Any]:
-    """Response body for the leftover-pipeline sync lane (verbatim shape)."""
+    """Response body for the leftover-pipeline sync lane."""
     res = res if isinstance(res, dict) else {}
     body = {
         'success': bool(res.get('success')),
@@ -215,6 +215,8 @@ def build_pipeline_body(
         'session_id': session_id,
         'type': res.get('type', 'pipeline_execution'),
     }
+    if res.get('message_id') is not None:
+        body['message_id'] = res['message_id']
     if res.get('query_id'):
         body['query_id'] = res['query_id']
     if res.get('report_url'):
@@ -522,6 +524,9 @@ def run_agent_stream_turn(
             on_result=saver,
             notify_mobile=notify_mobile,
         )
+        # Action rewriting can create a copy before the saver assigns the row ID.
+        if isinstance(display, dict) and result.get("message_id") is not None:
+            display["message_id"] = result["message_id"]
         events.put(("done", display if isinstance(display, dict) else result))
 
     try:

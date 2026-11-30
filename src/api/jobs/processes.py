@@ -239,13 +239,25 @@ def invalidate() -> None:
         _cache["at"] = 0.0
 
 
+def _harness_worker_cmdline(cmdline: str) -> bool:
+    """A harness's own long-lived helper, e.g. ``…/cursor-agent/…/index.js worker-server``.
+
+    Cursor's worker hides its environment (not attributable) and starts the
+    language servers a turn uses; it idles out minutes after the turn. Its
+    children are harness plumbing, not work the agent detached.
+    """
+    argv = (cmdline or "").replace("\\", "/").split()
+    return "worker-server" in argv[1:4] and any("/cursor-agent/" in arg for arg in argv[:2])
+
+
 def _is_host_script(pid: int) -> bool:
     try:
         import psutil
 
-        return _managed_cmdline(" ".join(psutil.Process(pid).cmdline() or []))
+        cmdline = " ".join(psutil.Process(pid).cmdline() or [])
     except Exception:
         return False
+    return _managed_cmdline(cmdline) or _harness_worker_cmdline(cmdline)
 
 
 def forest(*, max_age: float = SCAN_TTL_SEC) -> Dict[str, Dict[str, Any]]:
@@ -255,6 +267,7 @@ def forest(*, max_age: float = SCAN_TTL_SEC) -> Dict[str, Dict[str, Any]]:
     known = {r["pid"] for r in records}
     # Outside Flask (``python -m api.jobs``) the launcher is not this process;
     # a parent running web_chat_api.py / cuttle_daemon.py is still the host.
+    # A harness worker's children are attached to it the same way.
     for ppid in {r["ppid"] for r in records} - known - hosts:
         if ppid > 1 and _is_host_script(ppid):
             hosts.add(ppid)

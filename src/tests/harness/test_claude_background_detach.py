@@ -744,3 +744,22 @@ def test_adapter_passes_a_background_wait_only_when_enabled(monkeypatch, tmp_pat
                                         chat_session_id="6111"))
     assert isinstance(seen.get("background"), bw.BackgroundWait) is enabled
     assert (out.meta.get("background_job") == "claude-bg-x") is enabled
+
+
+def test_idle_steer_saves_the_user_row_before_the_answer_row_opens():
+    """The steered message is saved while the run is still waiting: the working
+    phase (which opens the answer's row) starts after, so the answer is stored
+    below the message it answers."""
+    wait = bw.BackgroundWait("6190", "claude")
+    wait.start(["watch CI"], pid=None)
+    token = steer.register(6190, "claude", lambda _t: _done_future())
+    wait.claim_steer(token)
+    seen = []
+    try:
+        info = bw.steer_detached(6190, "claude", "status?", persist=lambda i: seen.append((wait.phase, i["steered"])))
+        assert info and info["background_idle"] is True
+        assert seen == [("waiting", True)]
+        assert wait.phase == "working"
+    finally:
+        steer.unregister(6190, token)
+        wait.finish("done", "Background work finished")

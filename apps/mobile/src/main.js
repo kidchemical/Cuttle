@@ -3,7 +3,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { SafeArea, SystemBarsStyle } from '@capacitor-community/safe-area';
-import mascotUrl from '../assets/icon/mascot.png';
+import mascotUrl from '../../../src/img/cuttle-mascot.png';
 
 /**
  * Connection settings UI for the native Cuttle mobile shell.

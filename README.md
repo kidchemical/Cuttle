@@ -302,7 +302,7 @@ With Cuttle running, capture the stills and animations against demo chats (a thr
 .venv/bin/python src/scripts/utilities/readme_screenshots.py --reframe   # restyle the last captures only
 ```
 
-Captures use the Light theme at 2x and are framed by [`readme_promo.py`](src/scripts/utilities/readme_promo.py) (gradient backdrop, window chrome, headline, and caption). The IDE shot runs against a throwaway demo project ([`readme_demo_ide.py`](src/scripts/utilities/readme_demo_ide.py)), and the customize animation is a cursor-free showcase of themes with matching wallpapers. Add `--site <dir>` to either script to also write the unframed images, clips, and posters the product site uses.
+Captures use the Graphite theme at 2x and are framed by [`readme_promo.py`](src/scripts/utilities/readme_promo.py) (gradient backdrop, window chrome, headline, and caption). The IDE shot runs against a throwaway demo project ([`readme_demo_ide.py`](src/scripts/utilities/readme_demo_ide.py)), and the customize animation is a cursor-free showcase of themes with matching wallpapers. Add `--site <dir>` to either script to also write the unframed images, clips, and posters the product site uses.
 
 ## Security notes
 
