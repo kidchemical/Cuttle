@@ -143,59 +143,15 @@ body.compact-shell-page select option { background: var(--bg-secondary); color: 
 body.compact-shell-page textarea { height: auto; min-height: 72px; resize: vertical; border-radius: calc(var(--field-radius) + 4px); padding-block: 10px; }
 body.compact-shell-page input[type='range'] { accent-color: var(--accent-color); }
 
-/* Checkbox (rounded square) and radio (ring). :where() keeps page rules winning. */
-body.compact-shell-page :where(input[type='checkbox'], input[type='radio']) {
-    -webkit-appearance: none;
-    appearance: none;
-    box-sizing: border-box;
-    display: inline-grid;
-    place-content: center;
-    flex: 0 0 auto;
+/* Checkbox / radio look is global (checks.css); app pages only use a larger box. */
+body.compact-shell-page :where(input[type='checkbox']:not([role='switch']), input[type='radio']) {
     width: 18px;
     height: 18px;
     margin: 0 8px 0 0;
     vertical-align: -4px;
-    border: 1.5px solid color-mix(in srgb, var(--text-primary) 34%, transparent);
-    border-radius: 6px;
-    background: var(--field-surface);
-    cursor: pointer;
-    transition: background .15s, border-color .15s;
 }
-body.compact-shell-page :where(input[type='radio']) { border-radius: 50%; }
-body.compact-shell-page :where(input[type='checkbox'], input[type='radio']):hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--text-primary) 55%, transparent);
-}
-body.compact-shell-page :where(input[type='checkbox']):checked {
-    background: var(--accent-color);
-    border-color: var(--accent-color);
-}
-body.compact-shell-page :where(input[type='checkbox']):checked::after {
-    content: '';
-    width: 9px;
-    height: 5px;
-    margin-top: -2px;
-    border-left: 2px solid var(--text-inverse, #fff);
-    border-bottom: 2px solid var(--text-inverse, #fff);
-    transform: rotate(-45deg);
-}
-body.compact-shell-page :where(input[type='checkbox']):indeterminate {
-    background: var(--accent-color);
-    border-color: var(--accent-color);
-}
-body.compact-shell-page :where(input[type='checkbox']):indeterminate::after {
-    content: '';
-    width: 8px;
-    height: 2px;
-    background: var(--text-inverse, #fff);
-}
-body.compact-shell-page :where(input[type='radio']):checked {
-    border: 5px solid var(--accent-color);
-    background: var(--text-inverse, #fff);
-}
-body.compact-shell-page :where(input[type='checkbox'], input[type='radio']):focus-visible {
-    outline: 2px solid var(--accent-color);
-    outline-offset: 2px;
-}
+body.compact-shell-page :where(input[type='checkbox']:not([role='switch'])) { border-radius: 6px; }
+body.compact-shell-page :where(input[type='checkbox']:not([role='switch'])):checked::after { width: 9px; height: 5px; }
 
 /* Pill toggle (.toggle-switch label + hidden checkbox + .slider knob). The
    track takes the theme accent when on; the knob takes the accent's ink. */

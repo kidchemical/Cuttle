@@ -1,0 +1,68 @@
+/* ================================================================
+   Checkbox (rounded square) and radio (ring): one look for every
+   native <input type="checkbox"> and <input type="radio"> in the shell,
+   chat, modals and app pages. Imported by ui_boot.css beside switch.css.
+
+   On/off settings are switches (switch.css, role="switch"); this skin is
+   for list picks, form answers, done marks and one-off dialog options.
+   Colors come only from the --popup-* tokens (design_tokens.css), so the
+   control follows the active theme on every surface.
+
+   Every selector is wrapped in :where() (specificity 0): a page or panel
+   rule that sizes, spaces or hides a checkbox still wins. app pages keep
+   their larger geometry in page_controls.css.
+   ================================================================ */
+
+:where(input[type='checkbox']:not([role='switch']):not([hidden]), input[type='radio']:not([hidden])) {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-content: center;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    vertical-align: -3px;
+    border: 1.5px solid color-mix(in srgb, var(--popup-text) 34%, transparent);
+    border-radius: 5px;
+    background: var(--popup-field);
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+:where(input[type='radio']) { border-radius: 50%; }
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']):hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--popup-text) 55%, transparent);
+}
+:where(input[type='checkbox']:not([role='switch'])):checked,
+:where(input[type='checkbox']:not([role='switch'])):indeterminate {
+    background: var(--popup-accent-fill);
+    border-color: var(--popup-accent-fill);
+}
+:where(input[type='checkbox']:not([role='switch'])):checked::after {
+    content: '';
+    width: 8px;
+    height: 4px;
+    margin-top: -2px;
+    border-left: 2px solid var(--popup-on-accent);
+    border-bottom: 2px solid var(--popup-on-accent);
+    transform: rotate(-45deg);
+}
+:where(input[type='checkbox']:not([role='switch'])):indeterminate::after {
+    content: '';
+    width: 8px;
+    height: 2px;
+    background: var(--popup-on-accent);
+}
+:where(input[type='radio']):checked {
+    border: 5px solid var(--popup-accent-fill);
+    background: var(--popup-on-accent);
+}
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']):disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+:where(input[type='checkbox']:not([role='switch']), input[type='radio']):focus-visible {
+    outline: 2px solid var(--popup-accent);
+    outline-offset: 2px;
+}

@@ -218,7 +218,6 @@
 .auth-show-password input {
     width: 16px;
     height: 16px;
-    accent-color: var(--popup-accent);
     cursor: pointer;
 }
 

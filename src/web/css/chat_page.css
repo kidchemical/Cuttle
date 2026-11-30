@@ -863,9 +863,8 @@ body.light-mode .chat-session-title-text {
 .chat-history-view-button[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
 /* Chat popover panel (.chat-popover): the one surface + control skin for small
    chat-page panels (history view options, context gauge). Same surface and
-   type as the chrome hamburger menu; checkboxes / radios mirror the app-page
-   skin (page_controls.css), which chat does not load, and also skin action-form
-   .radio-item / .check-item rows; selects are upgraded
+   type as the chrome hamburger menu; checkboxes / radios are the global skin
+   (checks.css); selects are upgraded
    with CuttleSearchableSelect. Colors come only from the --popup-* tokens. */
 .chat-popover {
     box-sizing: border-box;
@@ -888,42 +887,6 @@ body.light-mode .chat-session-title-text {
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-}
-:is(.chat-popover, .radio-item, .check-item) :where(input[type='checkbox'], input[type='radio']) {
-    -webkit-appearance: none;
-    appearance: none;
-    box-sizing: border-box;
-    display: inline-grid;
-    place-content: center;
-    flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    border: 1.5px solid color-mix(in srgb, var(--popup-text) 34%, transparent);
-    border-radius: 5px;
-    background: var(--popup-field);
-    cursor: pointer;
-}
-:is(.chat-popover, .radio-item, .check-item) :where(input[type='radio']) { border-radius: 50%; }
-:is(.chat-popover, .radio-item, .check-item) :where(input[type='checkbox'], input[type='radio']):hover:not(:disabled) {
-    border-color: color-mix(in srgb, var(--popup-text) 55%, transparent);
-}
-:is(.chat-popover, .radio-item, .check-item) :where(input[type='checkbox']):checked {
-    background: var(--popup-accent-fill);
-    border-color: var(--popup-accent-fill);
-}
-:is(.chat-popover, .radio-item, .check-item) :where(input[type='checkbox']):checked::after {
-    content: '';
-    width: 8px;
-    height: 4px;
-    margin-top: -2px;
-    border-left: 2px solid var(--popup-on-accent);
-    border-bottom: 2px solid var(--popup-on-accent);
-    transform: rotate(-45deg);
-}
-:is(.chat-popover, .radio-item, .check-item) :where(input[type='radio']):checked {
-    border: 5px solid var(--popup-accent-fill);
-    background: var(--popup-on-accent);
 }
 .chat-popover :where(input, select, button):focus-visible {
     outline: 2px solid var(--popup-accent);
@@ -6974,7 +6937,7 @@ pre.has-code-copy:hover .code-copy-btn,
     color: var(--text-primary);
 }
 
-/* Their checkbox / radio skin is the .chat-popover control skin. */
+/* Their checkbox / radio skin is global (checks.css). */
 
 .toggle {
     position: relative;
