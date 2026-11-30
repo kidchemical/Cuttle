@@ -258,7 +258,12 @@ def status(target, actor=None, *, db=None, request=None, task_pick=None):
         state = 'error'
     else:
         from api.agent_harness.background_wait import running_on_disk
-        waits = running_on_disk(sid) + _unit_waits(sid) + _detached_spawn_waits(db, sid)
+        from api.agent_harness.background_handoff import pending_for_chat
+        handoffs = pending_for_chat(sid)
+        waits = (running_on_disk(sid) + _unit_waits(sid) + _detached_spawn_waits(db, sid)
+                 + [h for h in handoffs if h['watcher_alive']])
+        if handoffs:
+            live = {**live, 'background_handoffs': handoffs}
         if waits:
             # The turn ended but its CLI is still waiting on background work and
             # will post a follow-up bubble by itself (agent_harness.background_wait),
@@ -274,8 +279,16 @@ def status(target, actor=None, *, db=None, request=None, task_pick=None):
         orchestration = orchestration_state(sid)
     except Exception:
         orchestration = ''
+    wake = wake_line(state, store.watching(sid), orchestration=orchestration)
+    if (state == 'waiting_background' and orchestration not in ('paused', 'stopped')
+            and any(h['watcher_alive'] for h in live.get('background_handoffs', []))):
+        wake = 'A background handoff can resume the chat when work ends or its watch times out.'
+    if any(not h['watcher_alive'] for h in live.get('background_handoffs', [])):
+        wake = wake.replace('No background work pending', 'No working background watcher')
+        wake = wake.replace('no background work is pending', 'no working background watcher is available')
+        wake += ' A background handoff has no live watcher; its completion may not be reported.'
     return {'schema_version': 1, 'ok': True, 'handle': f'CH-{sid:06d}', 'state': state,
-            'wake': wake_line(state, store.watching(sid), orchestration=orchestration),
+            'wake': wake,
             'live': live, 'attention': attention, 'tasks': progress,
             'followups': db.get_followup_state(sid, uid),
             'operations': [o for o in store.listing(actor) if o['target'] == sid and o['state'] in ('pending', 'dispatching', 'verifying')],

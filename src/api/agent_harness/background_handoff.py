@@ -153,6 +153,45 @@ def records_dir() -> Path:
     return runtime_state_path("background_handoff")
 
 
+def pending_for_chat(chat_session_id: Any) -> List[Dict[str, Any]]:
+    """Pending hand-offs and whether their dedicated watcher is alive.
+
+    Records can survive a crashed watcher, so a record alone is not a promise
+    that the chat will be resumed. Match the watcher's exact record argument.
+    """
+    try:
+        import psutil
+
+        paths = list(records_dir().glob("*.json"))
+        if not paths:
+            return []
+        watched = set()
+        for proc in psutil.process_iter(["cmdline", "status"]):
+            try:
+                args = proc.info.get("cmdline") or []
+                if (len(args) >= 5 and args[1:4] == ["-m", "api.agent_harness.background_handoff", "watch"]
+                        and proc.info.get("status") != psutil.STATUS_ZOMBIE):
+                    watched.add(os.path.abspath(args[4]))
+            except (psutil.Error, OSError):
+                continue
+    except (OSError, ImportError):
+        return []
+    out = []
+    for path in paths:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if str(record.get("chat_session_id")) != str(chat_session_id):
+                continue
+            for task in record.get("tasks") or []:
+                if not task.get("notified"):
+                    out.append({"job_id": record.get("id"), "label": task.get("label") or task.get("task_id") or "background task",
+                                "kind": "background_handoff", "started_ts": record.get("created_ts"),
+                                "watcher_alive": os.path.abspath(path) in watched})
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return out
+
+
 def start(chat_session_id: Any, entries: List[Dict[str, Any]], *, waited_sec: float,
           agent: str = "claude", origin: str = "") -> Optional[Path]:
     """Record still-running entries and launch their watcher; the record path, or None."""

@@ -232,6 +232,33 @@ def test_detached_spawn_reads_as_waiting_while_its_cli_lives(chats, monkeypatch)
     assert service.status(_ch(target), _ch(sup), db=db, request=FakeHost())["state"] == "idle_with_work"
 
 
+def test_status_reports_handoff_and_dead_watcher(chats, monkeypatch, tmp_path):
+    from api.agent_harness import background_handoff as bh
+    import psutil
+
+    db, owner, sup, target, _foreign = chats
+    _tasks(db, owner, target, done=False)
+    path = tmp_path / "handoff.json"
+    path.write_text(json.dumps({"id": "handoff", "chat_session_id": target,
+                                "tasks": [{"label": "render", "notified": False}]}))
+    monkeypatch.setattr(bh, "records_dir", lambda: tmp_path)
+    class Watcher:
+        info = {"cmdline": ["python", "-m", "api.agent_harness.background_handoff", "watch", str(path)],
+                "status": "sleeping"}
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: [Watcher()])
+    out = service.status(_ch(target), _ch(sup), db=db, request=FakeHost())
+    assert out["state"] == "waiting_background"
+    assert out["live"]["background_wait"][0]["kind"] == "background_handoff"
+    assert "when work ends or its watch times out" in out["wake"]
+    assert service.status(_ch(sup), _ch(sup), db=db, request=FakeHost())["state"] == "idle"
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: [])
+    out = service.status(_ch(target), _ch(sup), db=db, request=FakeHost())
+    assert out["state"] == "idle_with_work"
+    assert "no live watcher" in out["wake"]
+    path.write_text(json.dumps({"chat_session_id": target, "tasks": [{"notified": True}]}))
+    assert "background_handoffs" not in service.status(_ch(target), _ch(sup), db=db, request=FakeHost())["live"]
+
+
 # --- outbox delivery ----------------------------------------------------------
 
 
