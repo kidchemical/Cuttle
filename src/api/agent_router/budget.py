@@ -133,8 +133,10 @@ def parse_claude(data: Dict[str, Any], now: float) -> Account:
         p = _pct(w.get("used_percent"))
         if p is None:
             continue
-        used.append(p)
         parts.append(f"{w.get('label') or 'window'} {p:.0f}%")
+        if w.get("scope"):
+            continue  # caps one model family (weekly Fable), not the account
+        used.append(p)
         if p >= 100 and w.get("reset_at"):
             resets.append(float(w["reset_at"]))
     extra = data.get("extra_usage") or {}

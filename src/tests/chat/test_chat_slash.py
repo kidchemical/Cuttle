@@ -40,6 +40,7 @@ out.parseSkill = S.parseStoredSlashCommandHead('[Skill my-team/deploy] run it');
 out.parseMulti = S.parseStoredSlashCommandMessage('/cursor /usage now');
 out.parseBody = S.parseStoredSlashCommandMessage('just text');
 out.parseTitle = S.parseTitleSlashChips('/cursor /model refresh extra words here', {});
+out.parseTitleStrayModel = S.parseTitleSlashChips('/cursor /codex /model 🎬 Silo Ooze', {});
 out.parseTitleEmoji = S.parseTitleSlashChips('/cursor /model 🦘 jump stick bug', {});
 out.parseModelId = S.parseStoredSlashCommandHead('/model openai/gpt-4o rest', {});
 out.claudeRefresh = S.parseStoredSlashCommandMessage('/claude /model refresh');
@@ -163,7 +164,11 @@ def test_parsing_matrix():
     assert res["parseEmpty"] is None
     # A renamed title's leading emoji is name text, not a `/model` id.
     emoji = res["parseTitleEmoji"]
-    assert [c["meta"] for c in emoji["chips"]] == ["/cursor", "/model"]
+    # The leftover bare `/model` is dropped: it is not the chat's agent.
+    assert [c["meta"] for c in emoji["chips"]] == ["/cursor"]
+    stray = res["parseTitleStrayModel"]
+    assert [c["meta"] for c in stray["chips"]] == ["/cursor", "/codex"]
+    assert stray["body"] == "🎬 Silo Ooze"
     assert not any(c.get("modelId") for c in emoji["chips"])
     assert emoji["body"] == "\U0001F998 jump stick bug"
     assert res["parseModelId"]["chips"][0]["modelId"] == "openai/gpt-4o"

@@ -451,7 +451,7 @@
         if (!row) return { models: [], efforts: [] };
         const models = row.supports_model_pin === false ? [] : (row.models || []).map((m) => {
             if (m == null) return null;
-            if (typeof m !== 'object') return { id: String(m), label: String(m) };
+            if (typeof m !== 'object') return { id: String(m), label: String((row.model_labels || {})[m] || m) };
             const id = m.id || m.modelId || m.value;
             return id ? { id: String(id), label: String(m.label || id) } : null;
         }).filter(Boolean);

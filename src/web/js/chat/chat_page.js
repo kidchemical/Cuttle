@@ -7976,7 +7976,15 @@
         if (generation.loading) {
             removeRemoteWaitingIndicator();
             const liveActiveOther = remoteLiveStatusLooksActive(liveStatus);
-            if (session.current() && liveActiveOther) {
+            const otherIsBackground = !!(liveStatus && liveStatus.background);
+            if (session.current() && liveActiveOther && otherIsBackground) {
+                timelineNotices().setLive({
+                    type: 'compact',
+                    label: (liveStatus && liveStatus.status) || 'Auto-compacting…',
+                });
+                setHistorySessionRunning(session.current(), false);
+            } else if (session.current() && liveActiveOther) {
+                timelineNotices().setLive(null);
                 setHistorySessionRunning(session.current(), true);
                 const statusLabel = (liveStatus && liveStatus.status) || 'Waiting for reply…';
                 addRemoteWaitingIndicator(statusLabel);
@@ -7997,28 +8005,36 @@
             || transcriptEndsWithGenerationStop(messages)
         ) {
             removeRemoteWaitingIndicator();
+            timelineNotices().setLive(null);
             if (session.current()) setHistorySessionRunning(session.current(), false);
             return;
         }
         // live-status is fetched in parallel with messages; a reply can already be
         // in history while that snapshot still says active. Prefer the transcript.
         const liveActiveRaw = remoteLiveStatusLooksActive(liveStatus);
-        // A follow-up (detached run answering a steer / finishing background
-        // work) lands as a new bubble: the existing reply does not end it.
+        // Host maintenance (auto-compact) or a detached follow-up must keep live
+        // UI after a reply is already painted; neither is a brand-new turn.
+        const isBackground = !!(liveStatus && liveStatus.background);
         const liveActive = liveActiveRaw && (
             CuttleChatActivity.liveStatusIsFollowup(liveStatus)
+            || isBackground
             || !turnAlreadyShowsAssistantReply()
         );
         const statusLabel = (liveStatus && liveStatus.status) || 'Waiting for reply…';
         const wasGeneratingUi = !!document.getElementById('typing-indicator-remote')
             || (session.current() != null
                 && [...runningSessionIds].some((rid) => sessionIdsEqual(rid, session.current())));
-        // Only show remote waiting when the server says a run is still active —
-        // not merely because the last stored message is from the user (e.g. after Stop).
+        // Compaction notice is inline only — never the history / title spinner,
+        // so an unread (green) reply stays visible while compacting.
         if (session.current()) {
-            setHistorySessionRunning(session.current(), liveActive);
+            setHistorySessionRunning(session.current(), liveActive && !isBackground);
         }
-        if (liveActive) {
+        timelineNotices().setLive(
+            liveActive && isBackground ? { type: 'compact', label: statusLabel } : null
+        );
+        if (liveActive && isBackground) {
+            removeRemoteWaitingIndicator();
+        } else if (liveActive) {
             addRemoteWaitingIndicator(statusLabel);
             if (liveStatus) stampLiveBubbleTurnRow(liveStatus.message_id, liveStatus.report_url, liveStatus.query_id);
             updateRemoteWaitingStatus(statusLabel, liveStatus && liveStatus.report_url);

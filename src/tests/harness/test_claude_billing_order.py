@@ -178,7 +178,7 @@ def test_bare_use_token_pins_the_chat_without_a_turn(cfg, monkeypatch, tmp_path)
     assert fb.bare_billing_command(" /USE-API \n") == "api"
     assert fb.bare_billing_command("/use-api fix it") is None
     out = Adapter().handle_meta("/use-subscription", cwd=str(tmp_path), chat_session_id="7002")
-    assert out.success and "subscription first" in out.output and saved == {"7002": "subscription"}
+    assert out.success and "subscription only" in out.output and saved == {"7002": "subscription"}
     assert Adapter().handle_meta("/use-api fix it", cwd=str(tmp_path), chat_session_id="7002") is None
 
 

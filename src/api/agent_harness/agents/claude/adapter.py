@@ -387,12 +387,15 @@ class Adapter:
                 "_The Claude API refused this turn (key or credit): ran on the subscription instead._")
 
     async def _run_with_api_fallback(self, run, prompt: str, resume: Optional[str], status_queue: Any,
-                                     billing: str = "subscription", billing_source: str = "default"):
+                                     billing: str = "subscription", billing_source: str = "default",
+                                     model: str = ""):
         """Subscription first; on a usage-limit failure rerun once on API credit.
 
-        Returns ``(raw, billed_api, note)``. While the subscription is known to
-        be out (until the reset its error named) turns go straight to the key.
-        ``billing == "api"`` runs API first instead (:meth:`_run_api_first`).
+        Returns ``(raw, billed_api, note)``. While ``model``'s family is known
+        to be out (until the reset its error named) its turns go straight to
+        the key; other families keep the subscription. ``billing == "api"``
+        runs API first instead (:meth:`_run_api_first`). A chat or message that
+        explicitly chose the subscription never falls back to API credit.
         """
         from api.agent_harness.agents.claude import api_fallback
         from scripts.utilities.claude_cli_tool import _status_put
@@ -403,19 +406,24 @@ class Adapter:
         def _key_env() -> dict:
             return {"ANTHROPIC_API_KEY": api_fallback.api_key()}
 
-        if api_fallback.exhausted_until() and not api_fallback.available():
-            _status_put(status_queue, "Claude subscription is out — running on Claude API credit…")
+        subscription_only = billing_source in ("chat", "message")
+        if (not subscription_only and api_fallback.exhausted_until(model=model)
+                and not api_fallback.available()):
+            _status_put(status_queue, "Claude subscription is out for this model — running on Claude API credit…")
             return await run(prompt, resume, _key_env()), True, ""
 
         raw = await run(prompt, resume)
         fail_text = f"{raw.get('error') or ''}\n{raw.get('output') or ''}"
         if (raw.get("success") or raw.get("cancelled") or raw.get("timed_out")
                 or not api_fallback.is_subscription_limit(fail_text)):
-            if raw.get("success") and api_fallback.exhausted_until():
-                api_fallback.clear_exhausted()
+            if raw.get("success") and api_fallback.exhausted_until(model=model):
+                api_fallback.clear_exhausted(model, all_models=False)
             return raw, False, ""
 
-        api_fallback.mark_exhausted(fail_text)
+        api_fallback.mark_exhausted(fail_text, model=model)
+        if subscription_only:
+            return raw, False, ("_This chat bills the Claude subscription only, so it did not fall back "
+                                "to API credit (`/use-api` bills one message to the key)._")
         why = api_fallback.available()
         if why == "over_budget":
             return raw, False, (f"_Claude API fallback paused: the ${api_fallback.budget_usd():,.0f} "
@@ -550,7 +558,7 @@ class Adapter:
 
         billing_mode, billing_source = _billing.resolve_billing(chat_session_id, billing)
         raw, billed_api, fallback_note = await self._run_with_api_fallback(
-            _run, prompt, resume, status_queue, billing_mode, billing_source,
+            _run, prompt, resume, status_queue, billing_mode, billing_source, mid or "",
         )
 
         ok = bool(raw.get("success"))
@@ -639,7 +647,7 @@ class Adapter:
             cost = usage.get("cost")
             api_fallback.record_spend(cost, chat_session_id=chat_session_id, model=mid or "")
             spent = api_fallback.month_spend()["usd"]
-            until = api_fallback.exhausted_until()
+            until = api_fallback.exhausted_until(model=mid or "")
             meta["billing"] = {"source": "anthropic_api", "cost_usd": cost, "month_usd": spent,
                                "budget_usd": api_fallback.budget_usd(), "subscription_resets_at": until,
                                "order": billing_mode, "order_source": billing_source}

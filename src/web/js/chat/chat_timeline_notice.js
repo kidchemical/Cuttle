@@ -20,7 +20,9 @@
 
    Interface: pure `normalize`, `fromText`, `fromRow`, `toText`,
    `renderHtml` on the namespace; `create(host)` → one controller per
-   chat frame with `add(spec, opts)` / `update(el, spec, opts)`.
+   chat frame with `add(spec, opts)` / `update(el, spec, opts)` /
+   `setLive(spec | null)` (one running row mirroring host background
+   work such as auto-compact; never persisted, `null` removes it).
    host: { doc, win, container(), isVisible(), autoScroll(), escapeHtml,
            fetch, persistTarget() → bare numeric session id | null,
            onPersisted(messageId) }.
@@ -275,7 +277,25 @@
             return el;
         }
 
-        return { add, update };
+        let liveRow = null;
+        /** Mirror host background work as one running row; null removes it. */
+        function setLive(spec) {
+            if (!spec) {
+                if (liveRow) liveRow.remove();
+                liveRow = null;
+                return null;
+            }
+            const next = normalize(Object.assign({}, spec, { state: 'running' }));
+            if (liveRow && liveRow.isConnected) {
+                const cur = liveRow.__notice || {};
+                if (cur.label !== next.label || cur.detail !== next.detail || cur.type !== next.type) paint(liveRow, next);
+                return liveRow;
+            }
+            liveRow = add(next, { sticky: true, replace: false });
+            return liveRow;
+        }
+
+        return { add, update, setLive };
     }
 
     const api = {

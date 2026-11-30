@@ -73,8 +73,13 @@ def _purge_locked(now: float) -> None:
 
 # ── busy tracking ────────────────────────────────────────────────────────────
 
-def try_begin(session_id, query_id: Optional[str] = None) -> bool:
-    """Claim the chat for a new reply. False if one is already generating."""
+def try_begin(session_id, query_id: Optional[str] = None, *, background: bool = False) -> bool:
+    """Claim the chat for a new reply. False if one is already generating.
+
+    ``background=True`` marks host maintenance (auto-compact) rather than a
+    reply: it still blocks sends, but is omitted from generating / background
+    history badges so an unread reply stays visible (green).
+    """
     global _turn_counter
     keys = _session_keys(session_id)
     if not keys:
@@ -102,7 +107,7 @@ def try_begin(session_id, query_id: Optional[str] = None) -> bool:
             _pending.pop(k, None)
             _cancel_sticky.pop(k, None)
         _turn_counter += 1
-        entry = {"since": now, "query_id": query_id, "turn": _turn_counter}
+        entry = {"since": now, "query_id": query_id, "turn": _turn_counter, "background": bool(background)}
         for k in keys:
             _busy[k] = entry
             _last_turn[k] = _turn_counter
@@ -304,21 +309,42 @@ def reconcile_zombie_busy(now: Optional[float] = None) -> List[str]:
     return cleared
 
 
-def busy_session_ids() -> List[str]:
-    """Bare session id strings currently generating (for chat history badges)."""
+def busy_session_ids(*, background: bool = False) -> List[str]:
+    """Bare session id strings currently generating (for chat history badges).
+
+    ``background=True`` lists host-maintenance claims (auto-compact) instead.
+    Those still gate sends via ``is_busy``, but never light the history spinner.
+    """
     now = time.time()
     reconcile_zombie_busy(now)
     out: List[str] = []
     seen = set()
     with _lock:
         _purge_locked(now)
-        for k in _busy.keys():
+        for k, entry in _busy.items():
+            if bool(entry.get("background")) != background:
+                continue
             bare = _bare_session_id(k)
             if not bare or bare in seen:
                 continue
             seen.add(bare)
             out.append(bare)
     return out
+
+
+def is_background_busy(session_id) -> bool:
+    """True when this chat's busy claim is host maintenance (auto-compact)."""
+    keys = _session_keys(session_id)
+    if not keys:
+        return False
+    now = time.time()
+    with _lock:
+        _purge_locked(now)
+        for k in keys:
+            entry = _busy.get(k)
+            if entry is not None:
+                return bool(entry.get("background"))
+    return False
 
 
 def busy_entries() -> List[Dict[str, Any]]:

@@ -437,6 +437,8 @@ def background_session_ids() -> Set[str]:
     """Chats that own live waits, watch jobs, processes or sub-agents right now.
 
     Unit (detached-job) watches arrive through ``_working`` as watches.
+    Host maintenance (auto-compact) is deliberately omitted: it holds the busy
+    slot and shows an inline notice, but must not steal the unread (green) dot.
     """
     try:
         owned = {chat for chat, e in index().items() if _working(e)}

@@ -174,10 +174,13 @@ def normalize_claude(data: Dict[str, Any], now: float) -> Dict[str, Any]:
         label = str(raw.get("label") or "Limit")
         win = make_window(label, label, raw.get("used_percent"), raw.get("reset_at"))
         if win:
+            if raw.get("scope"):
+                win["scope"] = str(raw["scope"])
             windows.append(win)
     extra = data.get("extra_usage") if isinstance(data.get("extra_usage"), dict) else {}
     overflow = bool(extra.get("is_enabled")) and not extra.get("spend_limit_reached")
-    blocked = any(w["used_percent"] >= 100 for w in windows) and not overflow
+    # A model-scoped window (weekly Fable) refuses only that model family.
+    blocked = any(w["used_percent"] >= 100 for w in windows if not w.get("scope")) and not overflow
     extras: Dict[str, Any] = {}
     if extra.get("is_enabled"):
         extras["credits"] = "Extra usage on" + (" (limit reached)" if extra.get("spend_limit_reached") else "")

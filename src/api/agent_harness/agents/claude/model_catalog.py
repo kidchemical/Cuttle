@@ -28,14 +28,19 @@ _REQUEST_ID = "cuttle-models"
 _CATALOG_CACHE_TTL_SEC = 120.0
 
 
-def _read_declared_model_efforts() -> Tuple[List[str], Dict[str, List[str]], List[str]]:
-    """Verified offline model/effort snapshot from this adapter's manifest."""
+def _read_manifest() -> Dict[str, Any]:
     try:
         raw = yaml.safe_load(
             Path(__file__).with_name("manifest.yaml").read_text(encoding="utf-8")
         ) or {}
     except (OSError, yaml.YAMLError):
-        return [], {}, []
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _read_declared_model_efforts() -> Tuple[List[str], Dict[str, List[str]], List[str]]:
+    """Verified offline model/effort snapshot from this adapter's manifest."""
+    raw = _read_manifest()
     models = [str(m).strip() for m in (raw.get("models") or []) if str(m).strip()]
     model_efforts: Dict[str, List[str]] = {}
     for model, levels in (raw.get("model_efforts") or {}).items():
@@ -50,6 +55,12 @@ def _read_declared_model_efforts() -> Tuple[List[str], Dict[str, List[str]], Lis
 
 
 _DECLARED_MODELS, CLAUDE_MODEL_EFFORTS, _DECLARED_DEFAULT_EFFORTS = _read_declared_model_efforts()
+# CLI alias → the model it resolved to in the manifest snapshot (``opus`` → ``claude-opus-5-5``).
+CLAUDE_MODEL_ALIASES: Dict[str, str] = {
+    str(k).strip().lower(): str(v).strip()
+    for k, v in (_read_manifest().get("model_aliases") or {}).items()
+    if str(k).strip() and str(v).strip()
+}
 
 
 def _known_model_label(model_id: str) -> str:
@@ -62,15 +73,18 @@ def _known_model_label(model_id: str) -> str:
     return mid.capitalize()
 
 
-CLAUDE_KNOWN_MODELS: List[Dict[str, Any]] = [
-    {
+def _known_model_row(model_id: str) -> Dict[str, Any]:
+    resolved = CLAUDE_MODEL_ALIASES.get(model_id.lower(), model_id)
+    return {
         "id": model_id,
-        "label": _known_model_label(model_id),
+        "label": _known_model_label(resolved),
         "description": "Claude Code model (offline manifest snapshot)",
+        "resolved_model": resolved,
         "efforts": list(CLAUDE_MODEL_EFFORTS.get(model_id.lower(), [])),
     }
-    for model_id in _DECLARED_MODELS
-]
+
+
+CLAUDE_KNOWN_MODELS: List[Dict[str, Any]] = [_known_model_row(m) for m in _DECLARED_MODELS]
 
 _LOCK = threading.Lock()
 # (fetched_at, rows, default_efforts, source, error)

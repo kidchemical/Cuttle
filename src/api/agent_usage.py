@@ -1146,6 +1146,33 @@ def _claude_limit_label(kind: str) -> str:
     return key.replace("weekly_", "Weekly ").replace("_", " ").strip().title() or "Limit"
 
 
+def _claude_limit_scope(item: Dict[str, Any]) -> str:
+    """Model family a ``limits`` row caps (``"fable"``), or '' for the whole account."""
+    scope = item.get("scope") if isinstance(item.get("scope"), dict) else {}
+    model = scope.get("model") if isinstance(scope.get("model"), dict) else {}
+    name = str(model.get("display_name") or model.get("id") or "").strip().lower()
+    return claude_model_family(name) if name else ""
+
+
+def claude_model_family(model: Any) -> str:
+    """``claude-fable-5-2`` / ``fable`` / ``Fable 5.2`` → ``fable``; '' when unknown."""
+    raw = str(model or "").strip().lower().replace(" ", "-")
+    if raw.startswith("claude-"):
+        raw = raw[7:]
+    return raw.split("-")[0] if raw else ""
+
+
+def claude_window_blocks_account(win: Dict[str, Any]) -> bool:
+    """A spent window refuses every model only when it is not model-scoped."""
+    if win.get("scope"):
+        return False
+    try:
+        used = float(win.get("used_percent") or 0)
+    except (TypeError, ValueError):
+        used = 0.0
+    return used >= 100 or bool(win.get("locked_reason"))
+
+
 def _claude_plan_windows(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Normalize ``limits`` (current shape) or legacy ``five_hour``/``seven_day*`` keys."""
     out: List[Dict[str, Any]] = []
@@ -1158,10 +1185,19 @@ def _claude_plan_windows(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 used = float(item.get("percent") or 0)
             except (TypeError, ValueError):
                 used = 0.0
-            out.append({"label": _claude_limit_label(str(item.get("kind") or "")),
-                        "used_percent": used,
-                        "reset_at": _iso_to_epoch(item.get("resets_at")),
-                        "severity": item.get("severity")})
+            scope = _claude_limit_scope(item)
+            label = _claude_limit_label(str(item.get("kind") or ""))
+            if scope:
+                label = f"{label.replace(' Scoped', '')} {scope.title()}"
+            row = {"label": label,
+                   "used_percent": used,
+                   "reset_at": _iso_to_epoch(item.get("resets_at")),
+                   "severity": item.get("severity")}
+            if scope:
+                # Caps one model family only (e.g. weekly Fable): other models
+                # keep running on the subscription when it is spent.
+                row["scope"] = scope
+            out.append(row)
         return out
     for key in ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"):
         win = payload.get(key)
@@ -1352,9 +1388,12 @@ def format_claude_usage_markdown(data: Dict[str, Any]) -> str:
         plan_type = str(plan.get("plan_type") or "claude").strip() or "claude"
         lines.append(f"- Plan: {plan_type.title()}")
         windows = [w for w in plan.get("windows") or [] if isinstance(w, dict)]
-        blocked = [w for w in windows if float(w.get("used_percent") or 0) >= 100 or w.get("locked_reason")]
-        if blocked:
+        if any(claude_window_blocks_account(w) for w in windows):
             lines.append("- Status: limit reached")
+        scoped = [w["label"] for w in windows
+                  if w.get("scope") and float(w.get("used_percent") or 0) >= 100]
+        if scoped:
+            lines.append(f"- Status: {', '.join(scoped)} limit reached (other models still run)")
         meter_rows: List[Dict[str, Any]] = []
         for win in windows:
             row = {"label": win["label"],

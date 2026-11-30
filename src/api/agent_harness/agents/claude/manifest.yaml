@@ -30,6 +30,13 @@ models:
   - claude-opus-4-7
   - claude-opus-4-6
   - claude-sonnet-4-6
+# What each CLI alias resolves to (same snapshot). The offline fallback labels
+# an alias by its model ("Opus 5.5"), as the live catalog does.
+model_aliases:
+  opus: claude-opus-5-5
+  sonnet: claude-sonnet-5-5
+  fable: claude-fable-5-1
+  haiku: claude-haiku-5-5
 supports_model_pin: true
 supports_effort: true
 # `--effort` levels for the CLI default model (unpinned turns).

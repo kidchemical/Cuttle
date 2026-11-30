@@ -311,15 +311,19 @@ def test_router_options_use_saved_catalog(tmp_path, monkeypatch):
     assert efforts["codex"]["model_levels"] == {"gpt-9-sol": ["low", "high"]}
 
 
-def test_curated_live_list_keeps_manifest_models_and_aliases_dedupe():
-    """Claude Code 2.1.330 lists only aliases; pinned full ids must stay listed."""
+def test_curated_live_list_keeps_manifest_models_and_full_ids():
+    """Claude Code lists aliases; a pinned full id (the starred model) stays listed."""
     row = {"id": "claude", "models": ["opus", "claude-opus-5-5", "claude-fable-5-1"]}
     am._apply_catalog(row, [
-        {"id": "opus", "resolved_model": "claude-opus-5-5"},
-        {"id": "fable", "resolved_model": "claude-fable-5-1"},
+        {"id": "opus", "label": "Opus 5.5", "resolved_model": "claude-opus-5-5"},
+        {"id": "fable", "label": "Fable 5.1", "resolved_model": "claude-fable-5-1"},
     ], "cli")
-    # Aliases first; manifest ids they resolve to are not listed twice.
-    assert row["models"] == ["opus", "fable"]
+    # Aliases first, then the full ids they resolve to, named by the catalog.
+    assert row["models"] == ["opus", "fable", "claude-opus-5-5", "claude-fable-5-1"]
+    assert row["model_labels"] == {
+        "opus": "Opus 5.5 (latest)", "fable": "Fable 5.1 (latest)",
+        "claude-opus-5-5": "Opus 5.5", "claude-fable-5-1": "Fable 5.1",
+    }
     row = {"id": "claude", "models": ["claude-fable-5-2"]}
     am._apply_catalog(row, [{"id": "opus"}], "cli")
     assert row["models"] == ["opus", "claude-fable-5-2"]
@@ -337,6 +341,17 @@ def test_claude_catalog_appends_unlisted_manifest_models(monkeypatch):
     assert ids[0] == "fable"
     assert "claude-fable-5-2" in ids and "opus" in ids
     assert "claude-fable-5-1" not in ids  # the alias already resolves to it
+
+
+def test_claude_offline_snapshot_labels_aliases_by_their_model():
+    """The manifest fallback names `opus` "Opus 5.5", never a bare "Opus"."""
+    from api.agent_harness.agents.claude import model_catalog as mc
+
+    rows = {m["id"]: m for m in mc.CLAUDE_KNOWN_MODELS}
+    assert rows["opus"]["label"] == "Opus 5.5"
+    assert rows["opus"]["resolved_model"] == "claude-opus-5-5"
+    assert rows["claude-opus-5-5"]["label"] == "Opus 5.5"
+    assert all(m["label"][-1].isdigit() for m in mc.CLAUDE_KNOWN_MODELS)
 
 
 def test_cursor_palette_keeps_saved_models_when_cli_is_signed_out(tmp_path, monkeypatch):

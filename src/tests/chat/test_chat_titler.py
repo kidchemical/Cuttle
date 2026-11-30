@@ -43,6 +43,15 @@ def test_compose_session_title_prefixes_slash_chips():
     assert collect_slash_prefixes([{"role": "user", "content": "/help list commands"}]) == ""
 
 
+def test_title_prefixes_skip_model_pick():
+    messages = [
+        {"role": "user", "content": "/cursor make the enemy"},
+        {"role": "user", "content": "/cursor /model grok-4.7-high polish it"},
+        {"role": "user", "content": "/codex did it finish?"},
+    ]
+    assert collect_slash_prefixes(messages) == "/cursor /codex"
+
+
 def test_fallback_truncates():
     long = "word " * 40
     out = fallback_title(long)

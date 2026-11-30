@@ -4,7 +4,8 @@ A Claude Code turn runs on the CLI's own login (the user's subscription). When
 that login is out of usage ("You've hit your session limit · resets 3pm"), the
 adapter reruns the turn once with the Providers-page ``ANTHROPIC_API_KEY`` in
 the CLI's environment — `claude -p` bills an API key over the claude.ai login —
-and keeps using the key until the reset the error named. API-billed turns are
+and keeps using the key for that model family (a weekly Fable cap leaves Opus
+on the subscription) until the reset the error named. API-billed turns are
 recorded in a small spend ledger in the Cuttle home; a monthly budget stops the
 fallback once it is spent.
 
@@ -20,6 +21,8 @@ default; a chat can pin its own (``claude_cli_session_store`` billing pin) and
 one message can override with a leading ``/use-api`` / ``/use-subscription``.
 API first runs on the key while one is set and the budget is not spent, and
 drops to the subscription otherwise (or when the API rejects the key/credit).
+An explicit chat or message ``subscription`` choice is subscription only: its
+turns never fall back to API credit, whatever the settings default says.
 The key itself is never stored here; it is read from the process environment
 (the Providers page applies saves to ``os.environ``) or ``<home>/.env``.
 
@@ -105,7 +108,7 @@ def bare_billing_command(prompt: str) -> Optional[str]:
 def pin_reply(mode: str) -> str:
     """One-line confirmation for a chat billing pin."""
     if mode == "subscription":
-        return "This chat now bills the Claude subscription first."
+        return "This chat now bills the Claude subscription only (no API credit fallback)."
     why = api_ready()
     line = "This chat now bills Anthropic API credit first."
     if why == "no_key":
@@ -203,7 +206,15 @@ def footer(cost: Optional[float], month_usd: float, budget: Optional[float], unt
 # ── state: settings, key, exhaustion, spend ledger ──────────────────────────
 
 _LOCK = threading.Lock()
-_exhausted_until: float = 0.0  # process-local; a Flask restart re-probes once
+# Model family ("fable", "opus", '' = CLI default) → epoch its subscription limit
+# resets. Process-local; a Flask restart re-probes once.
+_exhausted_until: Dict[str, float] = {}
+
+
+def model_family(model: Any) -> str:
+    from api.agent_usage import claude_model_family
+
+    return claude_model_family(model)
 
 
 def settings() -> Dict[str, Any]:
@@ -334,28 +345,44 @@ def api_key() -> str:
     return ""
 
 
-def mark_exhausted(text: str, now: Optional[float] = None) -> float:
-    global _exhausted_until
+def mark_exhausted(text: str, now: Optional[float] = None, model: Any = None) -> float:
+    """Mark ``model``'s family out of subscription usage until the named reset."""
     now = time.time() if now is None else now
     until = reset_epoch(text, now) or (now + DEFAULT_COOLDOWN_S)
+    key = model_family(model)
     with _LOCK:
-        _exhausted_until = max(_exhausted_until if _exhausted_until > now else 0.0, until)
-        return _exhausted_until
+        prev = _exhausted_until.get(key, 0.0)
+        _exhausted_until[key] = max(prev if prev > now else 0.0, until)
+        return _exhausted_until[key]
 
 
-def exhausted_until(now: Optional[float] = None) -> Optional[float]:
-    global _exhausted_until
+def _prune(now: float) -> None:
+    for key in [k for k, v in _exhausted_until.items() if v <= now]:
+        del _exhausted_until[key]
+
+
+def exhausted_until(now: Optional[float] = None, model: Any = None) -> Optional[float]:
+    """When ``model``'s family gets its subscription back, or None when it has it."""
     now = time.time() if now is None else now
     with _LOCK:
-        if _exhausted_until and _exhausted_until <= now:
-            _exhausted_until = 0.0
-        return _exhausted_until or None
+        _prune(now)
+        return _exhausted_until.get(model_family(model)) or None
 
 
-def clear_exhausted() -> None:
-    global _exhausted_until
+def exhausted_families(now: Optional[float] = None) -> Dict[str, float]:
+    now = time.time() if now is None else now
     with _LOCK:
-        _exhausted_until = 0.0
+        _prune(now)
+        return dict(_exhausted_until)
+
+
+def clear_exhausted(model: Any = None, *, all_models: bool = True) -> None:
+    """Forget exhaustion for every family, or only ``model``'s when ``all_models=False``."""
+    with _LOCK:
+        if all_models:
+            _exhausted_until.clear()
+        else:
+            _exhausted_until.pop(model_family(model), None)
 
 
 def _db() -> sqlite3.Connection:
@@ -427,9 +454,11 @@ def credit_status(now: Optional[float] = None) -> str:
         return "no API key"
     if state == "over_budget":
         return "budget spent"
-    until = exhausted_until(now)
-    if until:
-        return "covering the subscription until " + datetime.fromtimestamp(until).strftime("%a %H:%M")
+    covering = exhausted_families(now)
+    if covering:
+        return "covering " + ", ".join(
+            f"{fam.title() or 'default model'} until {datetime.fromtimestamp(until).strftime('%a %H:%M')}"
+            for fam, until in sorted(covering.items()))
     return "fallback ready"
 
 
@@ -467,10 +496,14 @@ BILLING_VIEWS = ("subscription", "api", "both", "current")
 
 
 def active_billing(snap: Optional[Dict[str, Any]] = None, now: Optional[float] = None) -> str:
-    """The side a chat without its own Billing pin bills right now."""
+    """The side a chat without its own Billing pin bills right now.
+
+    Only an account-wide block counts: a spent model-scoped window (weekly
+    Fable) moves that family's turns to the key, not the account.
+    """
     if default_billing() == "api" and not api_ready():
         return "api"
-    if (exhausted_until(now) or (snap or {}).get("blocked")) and not available():
+    if (snap or {}).get("blocked") and not available():
         return "api"
     return "subscription"
 

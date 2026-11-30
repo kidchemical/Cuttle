@@ -218,7 +218,7 @@ def test_user_badge_snapshots_claude_model_and_effort(cli_models):
     store.save_claude_effort("12", "high")
     # Cold process: the send path never spawns the CLI just for a label.
     chip = user_badge_metadata("/claude fix it", "12")["slash_command"]["chips"][0]
-    assert chip["label"] == "Claude Code - Opus · high"
+    assert chip["label"] == "Claude Code - Opus 5.5 · high"
     assert chip["meta"] == "/claude · model opus · effort high"
     assert chip["category"] == "claude"
     assert not cli_models

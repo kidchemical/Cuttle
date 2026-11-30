@@ -44,8 +44,15 @@ class Fill:
 
     def compact(self, mode, **kw):
         # What the CLI sees while it runs: the chat is held and shows a status.
-        self.calls.append({"mode": mode, "busy": chat_delivery.is_busy(kw["chat_session_id"]),
-                           "live": chat_live_status.get_live_status(kw["chat_session_id"]).get("status")})
+        sid = kw["chat_session_id"]
+        self.calls.append({"mode": mode, "busy": chat_delivery.is_busy(sid),
+                           "live": chat_live_status.get_live_status(sid).get("status")})
+        # Maintenance claim, not a running reply: history keeps the unread dot.
+        self.listed = {"generating": sid in chat_delivery.busy_session_ids()
+                       or sid in chat_live_status.active_live_session_ids(),
+                       "maintenance": sid in chat_delivery.busy_session_ids(background=True)
+                       and sid in chat_live_status.active_live_session_ids(background=True),
+                       "live_flag": chat_live_status.get_live_status(sid).get("background")}
         if not self.ok:
             return {"success": False, "error": "quota"}
         return {"success": True, "status": {"success": True, "percent": self.after}}
@@ -78,6 +85,7 @@ def test_compacts_over_threshold_holding_the_chat(chat, monkeypatch):
     out = evaluate(sid, db)
     assert out["compact"] is True and out["reason"] == "compacted"
     assert fill.calls == [{"mode": "native", "busy": True, "live": "Auto-compacting Claude context (80%)…"}]
+    assert fill.listed == {"generating": False, "maintenance": True, "live_flag": True}
     # Released quietly: no turn_end for a turn that never ran.
     assert not chat_delivery.is_busy(sid) and not chat_live_status.get_live_status(sid).get("active")
     notice = system_rows(db, sid)[-1]

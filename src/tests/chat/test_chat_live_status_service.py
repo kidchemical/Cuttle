@@ -199,6 +199,39 @@ def test_followup_flag_rides_the_entry_and_clears_with_it():
     assert not wca._public_live_generating("901")[3].get("followup")
 
 
+def test_background_flag_lists_separately_and_is_not_inherited():
+    """Host maintenance (auto-compact) is not a running reply for history badges."""
+    from api import chat_live_status as svc
+
+    svc.set_live_status("902", "Auto-compacting…", background=True)
+    assert svc.get_live_status("902")["background"] is True
+    assert "902" not in svc.active_live_session_ids()
+    assert "902" in svc.active_live_session_ids(background=True)
+    generating, live_active, cancelled, live = wca._public_live_generating("902")
+    assert generating is False and live_active is True and not cancelled
+    assert live.get("background") is True
+    # A real turn writing next does not inherit the flag.
+    svc.set_live_status("902", "Working")
+    assert svc.get_live_status("902")["background"] is False
+    assert "902" in svc.active_live_session_ids()
+    generating, live_active, _, _ = wca._public_live_generating("902")
+    assert generating is True and live_active is True
+    svc.clear_live_status("902")
+
+
+def test_background_busy_is_not_public_generating():
+    """Auto-compact's busy claim gates sends but does not report generating."""
+    assert delivery.try_begin("903", background=True)
+    try:
+        generating, live_active, cancelled, _ = wca._public_live_generating("903")
+        assert generating is False and live_active is False and not cancelled
+        assert delivery.is_busy("903") and delivery.is_background_busy("903")
+        assert "903" not in delivery.busy_session_ids()
+        assert "903" in delivery.busy_session_ids(background=True)
+    finally:
+        delivery.end("903", publish=False)
+
+
 def test_unknown_session_reads_idle():
     assert wca.get_chat_live_status("nope")["active"] is False
 

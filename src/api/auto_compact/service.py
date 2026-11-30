@@ -346,20 +346,21 @@ def _run(db, row, agent, cwd, decision, snap, policy, state, *, hold_busy):
 
     try:
         if hold_busy:
-            if not chat_delivery.try_begin(sid):
+            if not chat_delivery.try_begin(sid, background=True):
                 return {"reason": "busy"}
             claimed = True
             turn = chat_delivery.current_turn(sid)
         before = round(snap["percent"])
         message = f"Auto-compacting {_label(agent)} context ({before}%)…"
-        chat_live_status.set_live_status(sid, message, turn=turn, followup=True)
+        # background=True: inline compact notice in the open chat, never a history spinner.
+        chat_live_status.set_live_status(sid, message, turn=turn, background=True)
         # Clients treat a status older than 3 minutes as stale; a compact can run longer.
         beat = threading.Event()
 
         def heartbeat():
             # Stop (a newer turn token) ends the status; the CLI's compact still finishes.
             while not beat.wait(HEARTBEAT_SEC) and not (claimed and chat_delivery.is_stale_turn(sid, turn)):
-                chat_live_status.set_live_status(sid, message, turn=turn, followup=True)
+                chat_live_status.set_live_status(sid, message, turn=turn, background=True)
 
         threading.Thread(target=heartbeat, name=f"auto-compact-beat-{sid}", daemon=True).start()
         from api import agent_context

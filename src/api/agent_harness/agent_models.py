@@ -376,22 +376,50 @@ def check_agent_pin(
     return None
 
 
+def _catalog_model_labels(rows: Any) -> Dict[str, str]:
+    """``{id: label}`` from catalog rows; an alias is named after its model.
+
+    ``opus`` → "Opus 5.5 (latest)" beside ``claude-opus-5-5`` → "Opus 5.5",
+    so a picker listing both tells the moving alias from the fixed id.
+    """
+    out: Dict[str, str] = {}
+    by_resolved: Dict[str, str] = {}
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        mid = str(r.get("id") or "").strip()
+        label = str(r.get("label") or "").strip()
+        if not mid or not label or label == mid:
+            continue
+        resolved = str(r.get("resolved_model") or "").strip()
+        if resolved and resolved.lower() != mid.lower():
+            out[mid] = f"{label} (latest)"
+            by_resolved.setdefault(resolved, label)
+        else:
+            out[mid] = label
+    for resolved, label in by_resolved.items():
+        out.setdefault(resolved, label)
+    return out
+
+
 def _apply_catalog(row: Dict[str, Any], models: Any, source: str) -> None:
     """Put catalog rows first on one public catalog row, keeping manifest ids.
 
     A vendor's live list can be a curated picker (Claude Code lists only its
     aliases), so manifest models it omits stay listed after it, as
-    ``check_agent_pin`` already accepts them.
+    ``check_agent_pin`` already accepts them. A full id an alias resolves to
+    (``claude-opus-5-5`` behind ``opus``) stays too: it is what a pin names.
+    ``model_labels`` carries the catalog's display names for pickers.
     """
     model_ids = catalog_model_ids(models)
     if model_ids:
-        listed = {m.lower() for m in model_ids} | {
-            str(r.get("resolved_model") or "").lower()
-            for r in models or [] if isinstance(r, dict)
-        }
+        listed = {m.lower() for m in model_ids}
         model_ids += [m for m in row.get("models") or [] if str(m).lower() not in listed]
         row["models"] = model_ids
         row["models_source"] = source or "manifest"
+        labels = _catalog_model_labels(models)
+        if labels:
+            row["model_labels"] = {**(row.get("model_labels") or {}), **labels}
     efforts = catalog_model_efforts(models)
     if efforts:
         merged = dict(row.get("model_efforts") or {})

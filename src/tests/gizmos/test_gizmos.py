@@ -93,6 +93,16 @@ def test_claude_windows_and_extra_usage_overflow():
     assert usage.normalize_claude(data, NOW)["blocked"] is False
 
 
+def test_claude_model_scoped_window_does_not_block_the_account():
+    """Weekly Fable spent, account weekly not: Opus still runs on the plan."""
+    data = {"success": True, "plan_type": "ultra", "windows": [
+        {"label": "Weekly", "used_percent": 85, "reset_at": int(NOW) + 900},
+        {"label": "Weekly Fable", "used_percent": 100, "reset_at": int(NOW) + 900, "scope": "fable"}]}
+    body = usage.normalize_claude(data, NOW)
+    assert body["blocked"] is False
+    assert body["windows"][1]["scope"] == "fable"
+
+
 def test_cursor_is_never_fully_blocked():
     body = usage.normalize_cursor({"success": True,
                                    "period": {"billingCycleEnd": str(int(NOW + 86400) * 1000)},

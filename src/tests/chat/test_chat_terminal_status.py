@@ -48,6 +48,7 @@ const ctx = {
   updateRemoteWaitingStatus: () => {}, subagentLaunchers: {syncLive: () => {}},
   stampLiveBubbleTurnRow: () => {},
   syncComposerStopWithWatch: () => {},
+  timelineNotices: () => ({setLive: () => {}}),
   scheduleFollowupDrain: () => {},
 };
 vm.createContext(ctx);

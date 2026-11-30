@@ -531,6 +531,9 @@ const CURSOR_AGENT_SLASH_COMMANDS = [
                 step.chips.forEach((c) => {
                     const key = titleChipKey(c).replace(/^\//, '').split(/\s+/)[0];
                     if (TITLE_SLASH_SKIP[key]) return;
+                    // Older auto-titles kept a bare `/model` (its id dropped):
+                    // never a chip, or it reads as the chat's agent ("Model").
+                    if (String(c.meta || '').toLowerCase() === '/model') return;
                     chips.push(c);
                 });
             }

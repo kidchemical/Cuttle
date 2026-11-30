@@ -1386,12 +1386,13 @@
                 : CuttleSpaces.getSpaceById(spacesState, target.id);
         }
 
-        function catalogSettingOptions(list) {
+        function catalogSettingOptions(list, labels) {
+            const named = labels || {};
             return (list || []).map((item) => {
                 if (item == null) return null;
                 if (typeof item === 'string' || typeof item === 'number') {
                     const value = String(item);
-                    return { modelId: value, label: value };
+                    return { modelId: value, label: String(named[value] || value) };
                 }
                 const value = item.id || item.modelId || item.value;
                 if (value == null || String(value) === '') return null;
@@ -1490,7 +1491,7 @@
             const row = (overrideCatalog.agents || []).find((a) => String((a && a.id) || '').toLowerCase() === id);
             if (!row) return null;
             const live = () => ((overrideRecord(overrideTarget) || {}).agentOverride || {});
-            const modelItems = catalogSettingOptions(row.models);
+            const modelItems = catalogSettingOptions(row.models, row.model_labels);
             const effortItems = catalogSettingOptions(row.efforts);
             const spec = {};
             if (modelItems.length) {

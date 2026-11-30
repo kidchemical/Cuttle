@@ -228,3 +228,56 @@ def test_router_treats_claude_limits_as_quota():
 
     assert is_quota_failure(SESSION_LIMIT)
     assert is_quota_failure("You've hit your weekly limit · resets Nov 10, 9am")
+
+
+def test_scoped_plan_limit_is_labelled_and_not_account_wide():
+    from api.agent_usage import _claude_plan_windows, claude_window_blocks_account
+
+    wins = _claude_plan_windows({"limits": [
+        {"kind": "weekly_all", "percent": 85, "resets_at": "2026-11-30T10:00:00+00:00", "scope": None},
+        {"kind": "weekly_scoped", "percent": 100, "resets_at": "2026-11-30T10:00:00+00:00",
+         "scope": {"model": {"id": None, "display_name": "Fable"}}},
+    ]})
+    assert [w["label"] for w in wins] == ["Weekly", "Weekly Fable"]
+    assert wins[1]["scope"] == "fable" and "scope" not in wins[0]
+    assert not any(claude_window_blocks_account(w) for w in wins)
+
+
+def test_exhaustion_is_per_model_family(cfg):
+    now = 1_000_000.0
+    fb.mark_exhausted("You've hit your weekly limit", now, model="claude-fable-5-2")
+    assert fb.exhausted_until(now, model="fable")
+    assert fb.exhausted_until(now, model="claude-opus-5-5") is None
+    assert fb.exhausted_until(now) is None
+
+
+def _run_model(monkeypatch, tmp_path, replies, model):
+    import scripts.utilities.claude_cli_tool as mod
+    from api.agent_harness.agents.claude.adapter import Adapter
+
+    calls = []
+
+    async def _fake(self, prompt, **kw):
+        calls.append(kw.get("extra_env"))
+        return replies[len(calls) - 1]
+
+    monkeypatch.setattr(mod.ClaudeCliTool, "execute_prompt", _fake)
+    monkeypatch.setattr("api.agent_harness.steer.steer_enabled", lambda _a: False)
+    asyncio.run(Adapter().execute("fix it", cwd=str(tmp_path), resume="sess-1", model=model,
+                                  chat_session_id="7001"))
+    return calls
+
+
+def test_fable_limit_leaves_opus_on_the_subscription(cfg, monkeypatch, tmp_path):
+    key = {"ANTHROPIC_API_KEY": "sk-ant-api03-test"}
+    assert _run_model(monkeypatch, tmp_path, [_limit(), _ok()], "claude-fable-5-2") == [None, key]
+    assert _run_model(monkeypatch, tmp_path, [_ok()], "claude-opus-5-5") == [None]
+    assert _run_model(monkeypatch, tmp_path, [_ok()], "fable") == [key]
+
+
+def test_chat_pinned_to_subscription_never_falls_back(cfg, monkeypatch, tmp_path):
+    monkeypatch.setattr("scripts.utilities.claude_cli_session_store.load_claude_billing",
+                        lambda sid: "subscription")
+    out, calls = _run_adapter(monkeypatch, tmp_path, [_limit()])
+    assert len(calls) == 1 and calls[0]["env"] is None
+    assert "subscription only" in out.output and "billing" not in out.meta
