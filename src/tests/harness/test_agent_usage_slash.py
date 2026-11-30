@@ -360,6 +360,11 @@ CLAUDE_OAUTH_USAGE_SAMPLE = {
         {"kind": "weekly_all", "percent": 5, "resets_at": "2026-10-05T10:00:00+00:00"},
     ],
     "spend": {"enabled": False, "used": {"amount_minor": 0, "exponent": 2}},
+    "cedar_ember": {"eligible": True, "grants": [
+        {"label": "One full limit reset (November 2026)", "resets_left": 1, "usable_now": True,
+         "ends_at": "2026-12-10T22:00:00+00:00"},
+        {"label": "Spent reset", "resets_left": 0, "ends_at": "2026-12-10T22:00:00+00:00"},
+    ]},
 }
 
 
@@ -382,15 +387,21 @@ def test_claude_plan_limits_show_resets_and_credits(tmp_path, monkeypatch):
             return json.dumps(CLAUDE_OAUTH_USAGE_SAMPLE).encode()
 
     seen = {}
+    monkeypatch.setattr(au, "_claude_cli_ua", "claude-cli/9.9.9 (external, cli)")
 
     def fake_urlopen(req, timeout=0):
-        seen["auth"] = req.get_header("Authorization")
-        seen["beta"] = req.get_header("Anthropic-beta")
+        if "/oauth/usage" in req.full_url:
+            seen["auth"] = req.get_header("Authorization")
+            seen["beta"] = req.get_header("Anthropic-beta")
+            seen["ua"] = req.get_header("User-agent")
+            seen["url"] = req.full_url
         return _Resp()
 
     monkeypatch.setattr(au.urllib.request, "urlopen", fake_urlopen)
     plan = au.fetch_claude_plan_limits()
-    assert plan["success"] and seen == {"auth": "Bearer tok", "beta": "oauth-2025-04-20"}
+    assert plan["success"] and seen == {"auth": "Bearer tok", "beta": "oauth-2025-04-20",
+                                        "ua": "claude-cli/9.9.9 (external, cli)",
+                                        "url": "https://api.anthropic.com/api/oauth/usage?cedar_ember=1"}
     md = format_claude_usage_markdown({**CLAUDE_USAGE_FAKE, "plan": plan})
     payload = _assert_usage_reply(md, title_substr="Claude")
     rows = {r["label"]: r for r in payload["rows"]}
@@ -398,7 +409,9 @@ def test_claude_plan_limits_show_resets_and_credits(tmp_path, monkeypatch):
     assert rows["Weekly"]["pct"] == 95
     assert rows["Usage credits"]["status"] == "Off"
     assert "Plan: Pro" in md and "limit reached" in md
-    assert "Rate-limit resets" in md
+    assert "Limit resets available: **1**" in md
+    assert "One full limit reset (November 2026): 1 left · use by Dec 10, 2026" in md
+    assert "Spent reset" not in md
 
 
 def test_claude_plan_limits_expired_token_is_reported(tmp_path, monkeypatch):

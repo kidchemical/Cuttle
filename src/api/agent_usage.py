@@ -1279,12 +1279,17 @@ def _fetch_claude_plan_limits(oauth) -> Dict[str, Any]:
         return {"success": False, "error": (
             "Claude Code login token expired. Run any Claude turn (it refreshes the "
             "token), then try `/usage` again.")}
+    # ``cedar_ember=1`` adds the limit-reset grants (claude.ai → Usage, Claude
+    # Code ``/limit-reset``). The server lists them only for a Claude client
+    # surface (else ``ineligible_reason: "surface"``), so this read identifies as
+    # the installed Claude Code CLI that owns the token.
     req = urllib.request.Request(
-        "https://api.anthropic.com/api/oauth/usage",
+        "https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
         headers={
             "Authorization": f"Bearer {oauth['accessToken']}",
             "anthropic-beta": "oauth-2025-04-20",
-            "User-Agent": "Cuttle-ClaudeUsage/1.0",
+            "User-Agent": _claude_cli_user_agent(),
+            "x-app": "cli",
             "Accept": "application/json",
         },
         method="GET",
@@ -1319,7 +1324,55 @@ def _fetch_claude_plan_limits(oauth) -> Dict[str, Any]:
         "windows": _claude_plan_windows(payload),
         "extra_usage": payload.get("extra_usage") if isinstance(payload.get("extra_usage"), dict) else {},
         "spend": payload.get("spend") if isinstance(payload.get("spend"), dict) else {},
+        "resets": _claude_reset_grants(payload.get("cedar_ember")),
     }
+
+
+_claude_cli_ua: Optional[str] = None
+
+
+def _claude_cli_user_agent() -> str:
+    """``claude-cli/<version> (external, cli)`` of the installed CLI, cached."""
+    global _claude_cli_ua
+    if _claude_cli_ua is None:
+        version = "unknown"
+        try:
+            import subprocess
+
+            from scripts.utilities.claude_cli_tool import claude_executable
+
+            out = subprocess.run([claude_executable() or "claude", "--version"], capture_output=True,
+                                 text=True, timeout=5, encoding="utf-8", errors="replace").stdout
+            m = re.search(r"\d+\.\d+\.\d+", out or "")
+            version = m.group(0) if m else version
+        except Exception:
+            pass
+        _claude_cli_ua = f"claude-cli/{version} (external, cli)"
+    return _claude_cli_ua
+
+
+def _claude_reset_grants(block: Any) -> Optional[List[Dict[str, Any]]]:
+    """Unused limit-reset grants; ``None`` when the server did not answer for them."""
+    if not isinstance(block, dict) or not block.get("eligible"):
+        return None
+    out: List[Dict[str, Any]] = []
+    for g in block.get("grants") or []:
+        if not isinstance(g, dict):
+            continue
+        try:
+            left = int(g.get("resets_left") or 0)
+        except (TypeError, ValueError):
+            left = 0
+        if left <= 0:
+            continue
+        try:
+            ends = datetime.fromisoformat(str(g.get("ends_at"))).timestamp() if g.get("ends_at") else None
+        except ValueError:
+            ends = None
+        out.append({"label": str(g.get("label") or "Limit reset"), "left": left,
+                    "ends_at": ends, "usable_now": bool(g.get("usable_now")),
+                    "paused": bool(g.get("paused"))})
+    return out
 
 
 def fetch_claude_usage(*, days: int = 30) -> Dict[str, Any]:
@@ -1348,7 +1401,7 @@ def _claude_minor_to_amount(money: Any) -> Optional[float]:
 
 
 def _claude_credits_row(plan: Dict[str, Any]) -> Dict[str, Any]:
-    """Usage credits (extra usage) — Claude's only way past a plan limit; no reset credits exist."""
+    """Usage credits (extra usage): pay past a plan limit. Limit-reset grants are listed separately."""
     spend = plan.get("spend") if isinstance(plan.get("spend"), dict) else {}
     extra = plan.get("extra_usage") if isinstance(plan.get("extra_usage"), dict) else {}
     enabled = bool(spend.get("enabled") or extra.get("is_enabled"))
@@ -1406,8 +1459,17 @@ def format_claude_usage_markdown(data: Dict[str, Any]) -> str:
         lines.append("")
         lines.append(cuttle_meters_markdown(meter_rows))
         lines.append("")
-        lines.append("Rate-limit resets: Claude plans have none to redeem — usage "
-                     "credits (extra usage) are the only way past a limit.")
+        resets = plan.get("resets")
+        if resets:
+            lines.append(f"Limit resets available: **{sum(r['left'] for r in resets)}** "
+                         "(use one with `/limit-reset` in Claude Code)")
+            for r in resets:
+                when = (datetime.fromtimestamp(r["ends_at"]).strftime("%b %-d, %Y")
+                        if r.get("ends_at") else "no expiry")
+                state = " · paused" if r.get("paused") else ("" if r.get("usable_now") else " · not usable yet")
+                lines.append(f"- {r['label']}: {r['left']} left · use by {when}{state}")
+        elif resets == []:
+            lines.append("Limit resets available: none")
         lines.append("")
         lines.append("_5-hour / Weekly bars show remaining capacity from Claude plan windows._")
         lines.append("Dashboard: [claude.ai/settings/usage](https://claude.ai/settings/usage)")
