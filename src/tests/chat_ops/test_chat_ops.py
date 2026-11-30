@@ -1415,3 +1415,34 @@ def test_timeline_route_requires_session_owner(client, chats, monkeypatch):
     assert client.get(f'/api/chat-ops/sessions/{sup}/timeline').status_code == 200
     assert client.get(f'/api/chat-ops/sessions/{foreign}/timeline').status_code == 404
     assert client.get('/api/chat-ops/sessions/99999999/timeline').status_code == 404
+
+
+@pytest.mark.parametrize('flags, expected', [
+    (['--tasks', 'a,b'], ['a', 'b']),
+    (['--tasks', ''], []),
+    (['--tasks', 'a', '--all-tasks'], None),
+    (['--all-tasks'], None),
+])
+def test_supervise_cli_json_and_tasks(chats, monkeypatch, capsys, flags, expected):
+    from api.chat_cli.cli import build_parser
+    db, _owner, sup, target, _foreign = chats
+    monkeypatch.setattr('api.chat_cli.cli._open_db', lambda _p: db)
+    args = build_parser().parse_args(['supervise', _ch(target), '--as', _ch(sup),
+                                      '--instructions', 'watch', '--json', *flags])
+    assert args.func(args) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)['operation']['payload'].get('task_ids') == expected
+    assert 'Note: --instructions' in output.err
+
+
+def test_edit_operation_cli_json_focus_notice(chats, monkeypatch, capsys):
+    from api.chat_cli.cli import build_parser
+    db, _owner, sup, target, _foreign = chats
+    op = service.supervise(_ch(target), _ch(sup), db=db)['operation']
+    monkeypatch.setattr('api.chat_cli.cli._open_db', lambda _p: db)
+    args = build_parser().parse_args(['edit-operation', op['id'], '--as', _ch(sup),
+                                      '--instructions', 'watch', '--json'])
+    assert args.func(args) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)['ok']
+    assert 'Note: --instructions' in output.err
