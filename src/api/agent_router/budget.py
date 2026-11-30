@@ -331,6 +331,10 @@ def target_state(target: ExecutionTarget, accounts: Dict[str, Account], *, low_h
     acc = accounts.get(target.agent)
     if acc is None or acc.error:
         return "unknown", ""
+    # Cached limits describe the previous window after its reset.  Do not
+    # infer available quota from them either: another window may still block.
+    if acc.reset_at and acc.reset_at <= time.time() and (acc.blocked or acc.premium_blocked):
+        return "unknown", "usage window reset; awaiting refresh"
     reset = _fmt_reset(acc.reset_at)
     tail = f", resets {reset}" if reset else ""
     if acc.blocked or (acc.premium_blocked and not is_auto_target(target)):

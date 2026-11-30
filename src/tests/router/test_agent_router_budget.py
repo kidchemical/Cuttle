@@ -14,6 +14,11 @@ from api.agent_router.types import ExecutionTarget, RouterMode, RoutingDecision,
 
 NOW = 1791185000.0
 
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    monkeypatch.setattr(budget.time, "time", lambda: NOW)
+
 # Shapes recorded from the live /usage fetchers (2026-10-05).
 CODEX_AT_LIMIT = {
     "success": True,
@@ -85,6 +90,16 @@ def test_target_state_cursor_auto_unmetered():
     assert budget.target_state(ExecutionTarget("cursor", "grok-4.6"), accs, low_headroom=0.15)[0] == "blocked"
     assert budget.target_state(ExecutionTarget("codex", "gpt-6.1-sol"), accs, low_headroom=0.15)[0] == "blocked"
     assert budget.target_state(ExecutionTarget("muse", ""), accs, low_headroom=0.15)[0] == "unknown"
+
+
+def test_expired_cached_block_is_unknown_until_refreshed(monkeypatch):
+    acc = budget.Account("claude", blocked=True, headroom=0, reset_at=NOW + 10, fetched_at=NOW)
+    target = ExecutionTarget("claude", "opus")
+    assert budget.target_state(target, {"claude": acc}, low_headroom=0.15)[0] == "blocked"
+    monkeypatch.setattr(budget.time, "time", lambda: NOW + 10)
+    assert budget.target_state(target, {"claude": acc}, low_headroom=0.15)[0] == "unknown"
+    acc.reset_at = NOW + 20
+    assert budget.target_state(target, {"claude": acc}, low_headroom=0.15)[0] == "blocked"
 
 
 def test_budget_off_keeps_declared_order(router_settings):
