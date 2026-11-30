@@ -1215,3 +1215,92 @@ def test_cli_detached_spawn_and_message_take_explicit_turn(tmp_path, monkeypatch
     assert code == 0, err or out
     child = store.get_child(db, batch.children[0].id)
     assert child.card_turn_id == second["query_id"] and child.card_message_id == second["message_id"]
+
+
+def test_child_project_selection_and_followup(tmp_path, monkeypatch):
+    from managers.project_manager import project_manager
+    from api.worktrees import binding
+
+    db, _, owner, _ = _seed(tmp_path)
+    parent = db.create_subagent_chat_session(
+        owner, parent_session_id=1, session_name="project parent",
+        project_id=10, project_name="Parent", project_path=str(tmp_path / "parent"),
+        checkout_uid="parent-checkout",
+    )
+    target = str(tmp_path / "cuttle")
+    monkeypatch.setattr(project_manager, "get_projects", lambda: [
+        {"id": 20, "name": "Cuttle", "path": target, "available": True},
+    ])
+    monkeypatch.setattr(binding, "resolve_bound_checkout_path", lambda uid, pid: str(tmp_path / "worktree"))
+    routed = []
+    monkeypatch.setattr(service, "apply_router", lambda spec, **kw: routed.append(kw["project_path"]) or spec)
+    runs = []
+    def runner(**kw):
+        runs.append((kw["session_id"], kw["project_path"]))
+        return {"success": True, "response": "done"}
+
+    result = service.spawn(parent_session_id=parent, children=[
+        {"title": "Inherited", "message": "one", "route": True},
+        {"title": "ID", "message": "two", "project": 20, "route": True},
+        {"title": "Path", "message": "three", "project": target, "route": True},
+        {"title": "Name", "message": "four", "project": "cuttle", "route": True},
+    ], lifetime="conversational", collect="serial", runner=runner, db=db)
+    children = result["children"]
+    assert routed == [str(tmp_path / "worktree"), target, target, target]
+    for index, child in enumerate(children):
+        row = db.get_chat_session_by_id(child["session_id"])
+        assert row["project_id"] == (10 if index == 0 else 20)
+        assert row["project_name"] == ("Parent" if index == 0 else "Cuttle")
+        assert row["project_path"] == (str(tmp_path / "parent") if index == 0 else target)
+        assert (row["checkout_uid"] or "") == ("parent-checkout" if index == 0 else "")
+        assert runs[index] == (child["session_id"], routed[index])
+    service.message_child(children[1]["session_id"], "follow up", runner=runner, db=db)
+    assert runs[-1] == (children[1]["session_id"], target)
+
+
+def test_unknown_child_project_creates_no_rows(tmp_path, monkeypatch):
+    from managers.project_manager import project_manager
+
+    import sqlite3
+
+    db, db_path, _, parent = _seed(tmp_path)
+    monkeypatch.setattr(project_manager, "get_projects", lambda: [])
+    with sqlite3.connect(db_path) as conn:
+        before_sessions = conn.execute("SELECT count(*) FROM chat_sessions").fetchone()[0]
+        before_batches = conn.execute("SELECT count(*) FROM subagent_batches").fetchone()[0]
+    with pytest.raises(service.SubagentError, match="unknown project 'missing'"):
+        service.spawn(parent_session_id=parent, children=[
+            {"message": "valid inherited child"}, {"message": "invalid", "project": "missing"},
+        ], runner=_runner_factory(), db=db)
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT count(*) FROM chat_sessions").fetchone()[0] == before_sessions
+        assert conn.execute("SELECT count(*) FROM subagent_batches").fetchone()[0] == before_batches
+
+
+def test_explicit_child_brief_uses_child_project_rules(tmp_path, monkeypatch):
+    from api.cuttle_brain.context_compiler import compile_context
+    from managers.project_manager import project_manager
+
+    db, _, owner, _ = _seed(tmp_path)
+    parent_dir, child_dir = tmp_path / "parent", tmp_path / "child"
+    for directory, rule in [(parent_dir, "PARENT_ONLY_RULE"), (child_dir, "CHILD_ONLY_RULE")]:
+        rules = directory / ".cuttle" / "rules"
+        rules.mkdir(parents=True)
+        (rules / "test.md").write_text(rule)
+    parent = db.create_subagent_chat_session(owner, parent_session_id=1, session_name="Parent",
+        project_id=1, project_name="Parent", project_path=str(parent_dir))
+    monkeypatch.setattr(project_manager, "get_projects", lambda: [
+        {"id": 2, "name": "Child", "path": str(child_dir), "available": True},
+    ])
+    envelopes = []
+    def runner(**kw):
+        envelopes.append(compile_context(kw["prompt"], project_path=kw["project_path"],
+            inject_capabilities=False, include_profile=False, include_inventory=False).envelope)
+        return {"success": True, "response": "done"}
+    result = service.spawn(parent_session_id=parent, children=[
+        {"message": "work", "project": "Child"},
+    ], lifetime="conversational", runner=runner, db=db)
+    service.message_child(result["children"][0]["session_id"], "more", runner=runner, db=db)
+    assert len(envelopes) == 2
+    assert all("CHILD_ONLY_RULE" in envelope and "PARENT_ONLY_RULE" not in envelope
+               for envelope in envelopes)

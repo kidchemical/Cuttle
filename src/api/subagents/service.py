@@ -91,6 +91,38 @@ def _execution_path_for_parent(parent: Dict[str, Any]) -> str:
         return project_path
 
 
+def _child_projects(specs: List[ChildSpec], parent: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Resolve all explicit projects before creating any batch or chat."""
+    if not any(spec.project for spec in specs):
+        return [parent] * len(specs)
+    from managers.project_manager import project_manager
+
+    projects = project_manager.get_projects()
+    result = []
+    for spec in specs:
+        selector = spec.project
+        if not selector:
+            result.append(parent)
+            continue
+        path_key = os.path.normcase(os.path.realpath(os.path.expanduser(selector)))
+        matches = [p for p in projects if str(p.get("id")) == selector
+                   or str(p.get("name") or "").casefold() == selector.casefold()
+                   or (p.get("path") and os.path.normcase(os.path.realpath(p["path"])) == path_key)]
+        if len(matches) != 1:
+            detail = "ambiguous" if matches else "unknown"
+            raise SubagentError(f"child {spec.title!r}: {detail} project {selector!r}")
+        project = matches[0]
+        if not project.get("available", True) or not project.get("path"):
+            raise SubagentError(f"child {spec.title!r}: project {selector!r} is unavailable")
+        result.append({"project_id": project["id"], "project_name": project["name"],
+                       "project_path": project["path"], "checkout_uid": ""})
+    return result
+
+
+def _child_execution_path(db, child: ChildRecord) -> str:
+    return _execution_path_for_parent(db.get_chat_session_by_id(child.session_id) or {})
+
+
 def _refresh(db, batch_id: str) -> BatchRecord:
     batch = store.get_batch(db, batch_id)
     if not batch:
@@ -569,6 +601,7 @@ def spawn(
         raise SubagentError("spawn requires at least one child")
     if len(specs) > MAX_CHILDREN:
         raise SubagentError(f"at most {MAX_CHILDREN} sub-agents per batch")
+    projects = _child_projects(specs, parent)
     budget_notes = _resolve_tiers(specs, int(parent_session_id), db)
     specs = [apply_profile(s, db=db, user_id=user_id) for s in specs]
     from dataclasses import replace as _replace
@@ -621,11 +654,6 @@ def spawn(
                       tier_checked={n["child"] - 1 for n in budget_notes})
     collect_n = normalize_collect(collect)
     lifetime_n = normalize_lifetime(lifetime)
-    project_path = str(parent.get("project_path") or "")
-    project_id = parent.get("project_id")
-    project_name = parent.get("project_name") or ""
-    checkout_uid = str(parent.get("checkout_uid") or "")
-    run_path = _execution_path_for_parent(parent)
 
     watch_id = ""
     widget_id = ""
@@ -664,6 +692,8 @@ def spawn(
 
     created: List[Dict[str, Any]] = []
     for i, spec in enumerate(specs):
+        project = projects[i]
+        run_path = _execution_path_for_parent(project)
         if route or spec.route:
             spec = apply_router(
                 spec, session_id=parent_session_id, project_path=run_path
@@ -672,10 +702,10 @@ def spawn(
             user_id,
             parent_session_id=int(parent_session_id),
             session_name=spec.title,
-            project_id=project_id,
-            project_name=project_name,
-            project_path=project_path,
-            checkout_uid=checkout_uid,
+            project_id=project.get("project_id"),
+            project_name=project.get("project_name") or "",
+            project_path=project.get("project_path") or "",
+            checkout_uid=project.get("checkout_uid") or "",
             display_name=spec.display_name or spec.title,
             avatar=spec.avatar,
             agent_profile_id=spec.profile_id or None,
@@ -709,14 +739,14 @@ def spawn(
     timed_out = False
     if collect_n == COLLECT_SERIAL:
         if wait:
-            _run_serial(db, batch, created, runner=runner, project_path=run_path)
+            _run_serial(db, batch, created, runner=runner)
             waited = wait_batch(batch.id, timeout=timeout, db=db, runner=None, start=False)
             timed_out = bool(waited.get("timed_out"))
         else:
             # Start only the first; wait/message will continue.
             spec0, child0 = created[0]["spec"], created[0]["child"]
             run_child_turn_async(
-                db, child0, spec0, project_path=run_path, runner=runner
+                db, child0, spec0, project_path=_child_execution_path(db, child0), runner=runner
             )
     else:
         for item in created:
@@ -724,7 +754,7 @@ def spawn(
                 db,
                 item["child"],
                 item["spec"],
-                project_path=run_path,
+                project_path=_child_execution_path(db, item["child"]),
                 runner=runner,
             )
         if wait:
@@ -770,7 +800,6 @@ def _run_serial(
     created: List[Dict[str, Any]],
     *,
     runner: Optional[TurnRunner],
-    project_path: str,
 ) -> None:
     for item in created:
         if _serial_stopped(_refresh(db, batch.id)):
@@ -784,7 +813,7 @@ def _run_serial(
             db,
             child,
             item["spec"],
-            project_path=project_path,
+            project_path=_child_execution_path(db, child),
             runner=runner,
         )
         ended = store.get_child(db, child.id)
@@ -853,8 +882,6 @@ def wait_batch(
 
 
 def _kick_pending(db, batch: BatchRecord, *, runner: Optional[TurnRunner]) -> None:
-    parent = _parent_row(db, batch.parent_session_id)
-    project_path = _execution_path_for_parent(parent)
     if batch.collect == COLLECT_SERIAL:
         _kick_next_serial(db, batch, runner=runner)
         return
@@ -871,7 +898,7 @@ def _kick_pending(db, batch: BatchRecord, *, runner: Optional[TurnRunner]) -> No
                 avatar=child.avatar,
             )
             run_child_turn_async(
-                db, child, spec, project_path=project_path, runner=runner
+                db, child, spec, project_path=_child_execution_path(db, child), runner=runner
             )
 
 
@@ -880,8 +907,6 @@ def _kick_next_serial(db, batch: BatchRecord, *, runner: Optional[TurnRunner]) -
         return
     if _serial_stopped(batch):
         return
-    parent = _parent_row(db, batch.parent_session_id)
-    project_path = _execution_path_for_parent(parent)
     for child in batch.children:
         if child.status == "pending":
             spec = ChildSpec(
@@ -895,7 +920,7 @@ def _kick_next_serial(db, batch: BatchRecord, *, runner: Optional[TurnRunner]) -
                 avatar=child.avatar,
             )
             run_child_turn_async(
-                db, child, spec, project_path=project_path, runner=runner
+                db, child, spec, project_path=_child_execution_path(db, child), runner=runner
             )
             return
 
@@ -946,10 +971,8 @@ def message_child(
         avatar=child.avatar,
     )
     parent = store.get_batch(db, child.batch_id)
-    project_path = ""
+    project_path = _child_execution_path(db, child)
     if parent:
-        prow = db.get_chat_session_by_id(parent.parent_session_id) or {}
-        project_path = _execution_path_for_parent(prow)
         if parent.status in TERMINAL_BATCH:
             store.update_batch(db, parent.id, status=STATUS_RUNNING)
     if wait:
