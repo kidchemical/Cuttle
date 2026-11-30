@@ -5247,9 +5247,9 @@ pre.has-code-copy:hover .code-copy-btn,
     box-sizing: border-box;
     padding: 11px 12px;
     border-radius: 10px;
-    border: 1px solid rgba(139, 92, 246, 0.6);
-    background: rgba(139, 92, 246, 0.18);
-    color: #e2e8f0;
+    border: 1px solid color-mix(in srgb, var(--popup-accent) 60%, transparent);
+    background: color-mix(in srgb, var(--popup-accent) 18%, var(--popup-bg));
+    color: var(--popup-text);
     font-size: 14px;
     font-family: inherit;
     font-weight: 600;

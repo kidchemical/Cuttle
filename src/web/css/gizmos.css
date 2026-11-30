@@ -22,6 +22,7 @@
 .gizmo {
     color: var(--gz-text);
     font: 500 11px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: inherit; /* the shell/theme font, like every other panel */
     box-sizing: border-box;
 }
 .gizmo.tone-ok { --gz-color: var(--gz-ok); }
@@ -222,6 +223,7 @@ body.gizmo-dragging .shell-titlebar { box-shadow: inset 0 0 0 1px rgba(102, 126,
     color: var(--gz-text);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: inherit;
 }
 .shell-gizmo-popover[hidden] { display: none; }
 .gizmo-detail { display: grid; gap: 10px; }
@@ -285,3 +287,10 @@ body.light-mode .shell-gizmo-popover { box-shadow: 0 12px 28px rgba(15, 23, 42, 
     outline: 2px solid var(--accent-color, #667eea);
     outline-offset: 2px;
 }
+/* Credit ran out: a warning badge beside the info button, linking to the Console balance. */
+.gizmo-detail-head .gizmo-warn {
+    flex: 0 0 auto; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: auto;
+    color: var(--gz-warning); font-size: 13px; line-height: 1; text-decoration: none; border-radius: 50%;
+}
+.gizmo-detail-head .gizmo-warn:hover { background: color-mix(in srgb, var(--gz-warning) 16%, transparent); }
+.gizmo-detail-head .gizmo-warn + button.cuttle-info { margin-left: 0; }
