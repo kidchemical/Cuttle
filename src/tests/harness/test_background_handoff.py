@@ -58,6 +58,27 @@ def test_output_paths_read_the_run_in_background_tool_result():
     assert bh.output_paths(b'{"type": "assistant"}') == {}
 
 
+def test_tasks_continue_line_skips_project_lists_of_other_chats(monkeypatch):
+    from api.gizmos import tasks as gizmo_tasks
+    import api.auth_db as auth_db
+
+    class _DB:
+        def get_chat_session_by_id(self, sid):
+            return {"user_id": 1}
+
+    monkeypatch.setattr(auth_db, "get_auth_db", lambda: _DB())
+    item = [{"text": "Unrelated reminder", "done": False}]
+    lists = [{"title": "Project reminders", "scope": "project", "session_id": None, "linked_sessions": [],
+              "payload": {"items": item}}]
+    monkeypatch.setattr(gizmo_tasks, "list_tasks", lambda **kw: list(lists))
+    assert bh.tasks_continue_line(7120) == ""
+    lists.append({"title": "Mine", "scope": "session", "session_id": 7120, "linked_sessions": [],
+                  "payload": {"items": [{"text": "Own step", "done": False}]}})
+    assert "**Own step**" in bh.tasks_continue_line(7120)
+    lists[0]["linked_sessions"] = [7120]
+    assert "**Unrelated reminder**" in bh.tasks_continue_line(7120)
+
+
 def test_finished_task_posts_one_notice_with_its_output_tail(tmp_path):
     out = tmp_path / "b9.output"
     out.write_text("frame 1\nframe 2\n\x1b[32mall done\x1b[0m\n", encoding="utf-8")

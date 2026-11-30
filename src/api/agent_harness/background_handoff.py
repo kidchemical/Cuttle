@@ -263,7 +263,10 @@ def tasks_continue_line(chat_session_id: Any) -> str:
         row = get_auth_db().get_chat_session_by_id(sid)
         if not row:
             return ""
-        lists = gizmo_tasks.list_tasks(user_id=int(row["user_id"]), session_id=sid)
+        # Only the chat's own lists (or ones linked to it): project-wide lists such as the user's
+        # reminders are not this chat's work, and naming them sent agents off on unrelated items.
+        lists = [t for t in gizmo_tasks.list_tasks(user_id=int(row["user_id"]), session_id=sid)
+                 if t.get("session_id") == sid or sid in (t.get("linked_sessions") or [])]
         snap = {
             "tasks": [
                 {"title": t.get("title"), "items": (t.get("payload") or {}).get("items") or []}
