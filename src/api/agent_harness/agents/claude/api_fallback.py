@@ -532,10 +532,12 @@ def merge_claude_usage(snap: Dict[str, Any], now: Optional[float] = None) -> Dic
     }
     out["windows"] = [w for w in out.get("windows") or [] if isinstance(w, dict) and w.get("id") != "api_credit"] + [window]
     extras = dict(out.get("extras") or {})
+    credit_text = f" · credit: {signal_text} (seen {observed})" if signal["status"] != "unknown" else ""
     extras["api_credit"] = (f"{usd(spent['usd'])}" + (f" of ${cap:,.0f} budget" if cap else "")
-                            + f" spent by Cuttle this month ({spent['turns']} turns) · credit: {signal_text} (last observed {observed}) · {credit_status(now)}")
-    extras["claude_billing_url"] = "https://platform.claude.com/settings/billing"
-    extras["claude_credit_status"] = f"Credit status: {signal_text} (last observed {observed})"
+                            + f" spent by Cuttle this month ({spent['turns']} turns){credit_text} · {credit_status(now)}")
+    if signal["status"] == "out_of_credit":
+        # Shown only as a ⚠ in the panel head that links to the Console balance.
+        extras["claude_credit_warning"] = f"Claude API credit ran out (seen {observed}). Click to check the balance in Claude Console."
     out["extras"] = extras
     out["billing"] = billing_info(snap, now)
     if out.get("blocked") and not available():
@@ -581,6 +583,6 @@ def claude_usage_view(snap: Dict[str, Any], view: str, now: Optional[float] = No
         spent = api_ready() == "over_budget"
         out.update(windows=row, primary_window="api_credit", plan="API", blocked=spent,
                    unblock_at=row[0]["reset_at"] if spent and row else None,
-                   extras={k: out["extras"][k] for k in ("api_credit", "claude_billing_url", "claude_credit_status")})
+                   extras={k: out["extras"][k] for k in ("api_credit", "claude_credit_warning") if k in out["extras"]})
     out["billing"] = {**out["billing"], "view": view, "shown": shown}
     return out

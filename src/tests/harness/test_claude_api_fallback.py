@@ -177,7 +177,7 @@ def test_claude_meter_billing_views(cfg, monkeypatch):
     assert ids(api) == ["api_credit"]
     data = meter.resolve_data(api, False)
     assert data["plan"] == "API" and data["primary_window"] == "api_credit" and not data["blocked"]
-    assert set(data["extras"]) == {"api_credit", "claude_credit_status", "claude_billing_url"}
+    assert set(data["extras"]) == {"api_credit"}  # no credit warning until a run-out is seen
     assert ids({"agent": "claude", "billing": "both"})[-1] == "api_credit" and len(ids({"agent": "claude", "billing": "both"})) > 1
 
     current = {"agent": "claude", "billing": "current"}

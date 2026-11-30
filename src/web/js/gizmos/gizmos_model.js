@@ -345,10 +345,13 @@
         if (!gizmo || gizmo.type !== 'usage_meter') return '<div class="gizmo-detail">Unknown gizmo</div>';
         const model = meterModel(gizmo, data, nowMs);
         const info = detailInfoLines(model);
+        const warning = model.extras && model.extras.claude_credit_warning;
         const head = '<div class="gizmo-detail-head">'
             + '<span class="gizmo-detail-title">' + escape(model.title) + '</span>'
             + (model.plan ? '<span class="gizmo-detail-plan">' + escape(model.plan) + '</span>' : '')
             + (model.stale ? '<span class="gizmo-stale">stale</span>' : '')
+            + (warning ? '<a class="gizmo-warn" href="https://platform.claude.com/settings/billing" target="_blank"'
+                + ' rel="noopener noreferrer" aria-label="' + escape(warning) + '" data-tooltip="' + escape(warning) + '">⚠</a>' : '')
             + (info.length ? '<button type="button" class="cuttle-info" aria-label="About this meter" data-tooltip="'
                 + escape(info.join('\n')) + '">i</button>' : '')
             + '</div>';
@@ -371,11 +374,7 @@
                     pct: model.pct, tone: model.tone, active: true }] })
                 : '<div class="gizmo-detail-empty">' + escape(readout || 'Loading…') + '</div>';
         }
-        const billingLink = model.extras && model.extras.claude_billing_url === 'https://platform.claude.com/settings/billing'
-            ? '<a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener noreferrer">View actual balance in Claude Console</a>' : '';
-        const creditStatus = model.extras && model.extras.claude_credit_status
-            ? '<div class="gizmo-detail-status">' + escape(model.extras.claude_credit_status) + '</div>' : '';
-        return '<div class="gizmo-detail">' + head + status + body + creditStatus + billingLink + '</div>';
+        return '<div class="gizmo-detail">' + head + status + body + '</div>';
     }
 
     /** Where a gizmo actually renders on this surface. */

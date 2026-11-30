@@ -46,12 +46,12 @@
         const v = view || {};
         const spent = '$' + Number(v.month_usd || 0).toFixed(2);
         const signal = v.credit_signal || {};
-        const state = signal.status === 'ok' ? 'OK' : signal.status === 'out_of_credit' ? 'out of credit' : 'unknown';
-        const when = signal.observed_at ? new Date(signal.observed_at * 1000).toLocaleString() : 'never';
+        const state = signal.status === 'ok' ? 'OK' : signal.status === 'out_of_credit' ? 'out of credit' : '';
+        const when = signal.observed_at ? new Date(signal.observed_at * 1000).toLocaleString() : '';
         const route = v.killed ? ' API billing is switched off on this server (CUTTLE_CLAUDE_API_FALLBACK=0).'
             : !v.has_key ? ' No Anthropic API key yet — add one in Settings → Providers.' : '';
         return spent + (v.monthly_budget_usd ? ' of $' + Number(v.monthly_budget_usd).toFixed(0) + ' budget' : '')
-            + ' spent by Cuttle this month. Credit status: ' + state + ' (last observed ' + when + ').' + route;
+            + ' spent by Cuttle this month.' + (state ? ' Credit: ' + state + (when ? ' (seen ' + when + ')' : '') + '.' : '') + route;
     }
 
     function agentRow(agent, view, onSaved) {
