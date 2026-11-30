@@ -232,6 +232,46 @@ def test_background_busy_is_not_public_generating():
         delivery.end("903", publish=False)
 
 
+def test_live_status_routes_keep_maintenance_apart_from_background_work(monkeypatch):
+    """The routes spread ``live_status_extras`` (its ``background`` is the work
+    summary) after the compact flag, so the flag ships as ``maintenance``."""
+    from flask import Flask
+    from api import chat_live_status as svc
+    import api.chat_live_extras as extras
+
+    summary = {"waits": [{"label": "pytest"}], "watches": [], "recent": [], "schedules": []}
+    monkeypatch.setattr(wca, "_require_session_actor", lambda sid: ({"id": 1}, sid, None))
+    monkeypatch.setattr(wca, "require_authenticated", lambda: (None, None))
+    monkeypatch.setattr(wca, "get_auth_db", lambda: None)
+    monkeypatch.setattr(wca, "live_status_extras", lambda sid: {**extras.live_status_extras(sid), "background": summary})
+    app = Flask(__name__)
+    app.add_url_rule("/api/chat-live-status", view_func=wca.chat_live_status, methods=["GET"])
+    app.add_url_rule("/api/chat-live-status-batch", view_func=wca.chat_live_status_batch, methods=["GET"])
+    client = app.test_client()
+
+    def payloads(sid):
+        one = client.get(f"/api/chat-live-status?session_id={sid}").get_json()
+        batch = client.get(f"/api/chat-live-status-batch?session_ids={sid}").get_json()["statuses"][sid]
+        return one, batch
+
+    svc.set_live_status("904", "Auto-compacting…", background=True)
+    for data in payloads("904"):
+        assert data["maintenance"] is True and data["background"] == summary
+        assert data["generating"] is False and data["active"] is True
+    # A real reply in a chat with background work is not maintenance.
+    svc.set_live_status("904", "Working")
+    for data in payloads("904"):
+        assert data["maintenance"] is False and data["background"] == summary
+        assert data["generating"] is True
+    svc.clear_live_status("904")
+
+
+def test_chat_page_reads_compact_flag_as_maintenance():
+    src = (Path(__file__).resolve().parents[2] / "web" / "js" / "chat" / "chat_page.js").read_text(encoding="utf-8")
+    assert "liveStatus.maintenance" in src
+    assert "liveStatus.background" not in src
+
+
 def test_unknown_session_reads_idle():
     assert wca.get_chat_live_status("nope")["active"] is False
 

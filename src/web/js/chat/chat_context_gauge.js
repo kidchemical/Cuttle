@@ -196,11 +196,11 @@
             `<div class="context-gauge-auto-compact-slot" hidden></div>` +
             `<div class="context-gauge-popover-actions">` +
             (canCompact
-                ? (`<button type="button" class="context-gauge-compact-btn" data-action="compact"` +
+                ? (`<button type="button" class="context-gauge-compact-btn chat-popover-btn" data-action="compact"` +
                     (busy ? ' disabled' : '') +
                     `>${busy ? 'Compacting…' : 'Compact'}</button>`)
                 : '') +
-            `<button type="button" class="context-gauge-popover-close" data-action="close">Close</button>` +
+            `<button type="button" class="context-gauge-popover-close chat-popover-btn chat-popover-btn--quiet" data-action="close">Close</button>` +
             `</div>`
         );
     }
@@ -440,7 +440,7 @@
                 return popoverEl;
             }
             const el = frameDoc.createElement('div');
-            el.className = 'context-gauge-popover';
+            el.className = 'context-gauge-popover chat-popover';
             el.hidden = true;
             el.setAttribute('role', 'dialog');
             el.setAttribute('aria-label', 'Agent context usage');
@@ -649,11 +649,12 @@
                 if (!pop || pop.hidden) return;
                 const t = ev.target;
                 if (pop.contains(t)) return;
-                if (t && t.closest && t.closest('.context-gauge-btn')) return;
+                // Auto-compact's themed selects float their menus outside the popover.
+                if (t && t.closest && t.closest('.context-gauge-btn, .cuttle-combo-popup')) return;
                 closePopover();
             });
             frameDoc.addEventListener('keydown', (ev) => {
-                if (ev.key === 'Escape') closePopover();
+                if (ev.key === 'Escape' && !frameDoc.querySelector('.cuttle-combo-popup')) closePopover();
             });
             scheduleRefresh(200);
         }

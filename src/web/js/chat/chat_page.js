@@ -7976,7 +7976,7 @@
         if (generation.loading) {
             removeRemoteWaitingIndicator();
             const liveActiveOther = remoteLiveStatusLooksActive(liveStatus);
-            const otherIsBackground = !!(liveStatus && liveStatus.background);
+            const otherIsBackground = !!(liveStatus && liveStatus.maintenance);
             if (session.current() && liveActiveOther && otherIsBackground) {
                 timelineNotices().setLive({
                     type: 'compact',
@@ -8014,7 +8014,7 @@
         const liveActiveRaw = remoteLiveStatusLooksActive(liveStatus);
         // Host maintenance (auto-compact) or a detached follow-up must keep live
         // UI after a reply is already painted; neither is a brand-new turn.
-        const isBackground = !!(liveStatus && liveStatus.background);
+        const isBackground = !!(liveStatus && liveStatus.maintenance);
         const liveActive = liveActiveRaw && (
             CuttleChatActivity.liveStatusIsFollowup(liveStatus)
             || isBackground

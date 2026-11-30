@@ -281,12 +281,11 @@ html.midnight-mode .cuttle-lightbox-audio {
     min-width: 148px;
     padding: 4px;
     margin: 0;
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    border: 1px solid var(--popup-border);
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.96);
+    background: var(--popup-bg);
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(8px);
-    color: #e2e8f0;
+    color: var(--popup-text);
     font-family: inherit;
     font-size: 13px;
     line-height: 1.3;
@@ -310,10 +309,10 @@ html.midnight-mode .cuttle-lightbox-audio {
 .cuttle-media-ctx-item:hover,
 .cuttle-media-ctx-item:focus-visible {
     outline: none;
-    background: rgba(96, 165, 250, 0.22);
+    background: var(--popup-hover);
 }
 .cuttle-media-ctx-item:active {
-    background: rgba(96, 165, 250, 0.32);
+    background: color-mix(in srgb, var(--popup-accent) 24%, var(--popup-bg));
 }
 
 @media (max-width: 640px) {

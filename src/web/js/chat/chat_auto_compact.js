@@ -150,7 +150,11 @@
                     toast('Auto-compact: ' + (e && e.message ? e.message : e), 'error');
                 }
             };
-            slot.querySelectorAll('select[data-field]').forEach((el) => { el.onchange = save; });
+            slot.querySelectorAll('select[data-field]').forEach((el) => {
+                el.onchange = save;
+                // Themed menu (canonical select); the native select keeps value + change.
+                if (root.CuttleSearchableSelect) root.CuttleSearchableSelect.enhance(el, { searchable: false, floating: true });
+            });
             const pct = slot.querySelector('input[data-field="percent"]');
             if (pct) {
                 pct.onchange = save;

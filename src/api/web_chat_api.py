@@ -1740,7 +1740,7 @@ def chat_live_status():
         'message_id': live.get('message_id'),  # the turn's row (api.chat_turn_row)
         'slash_command': live.get('slash_command'),
         'followup': bool(live.get('followup')),
-        'background': bool(live.get('background')),
+        'maintenance': bool(live.get('background')),  # auto-compact; extras own 'background'
         # Busy lock OR live status — stream can die while the worker is still going.
         # Deliberately excludes supervised background work (separate field).
         # Cancelled (Stop) wins: refresh must not resurrect the spinner.
@@ -1818,7 +1818,7 @@ def chat_live_status_batch():
             'message_id': live.get('message_id'),
             'slash_command': live.get('slash_command'),
             'followup': bool(live.get('followup')),
-            'background': bool(live.get('background')),
+            'maintenance': bool(live.get('background')),  # auto-compact; extras own 'background'
             'generating': generating,
             'cancelled': cancelled,
             'supervised_task': supervised,
