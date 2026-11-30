@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cuttle - Router</title>
-    <link rel="stylesheet" href="/css/ui_boot.css?v=20261122popupContrast">
+    <link rel="stylesheet" href="/css/ui_boot.css?v=20261130switch">
     <script src="/js/shared/ui_boot.js?v=20261120peekSafe"></script>
     <link rel="stylesheet" href="/css/shared_navigation.css?v=20260926lightBg">
     <link rel="stylesheet" href="/css/compact_page.css?v=20261015glass">
@@ -93,7 +93,7 @@
             <div class="re-row">
                 <label class="re-label" for="classifier-fast">Classifier</label>
                 <label class="re-toggle">
-                    <input type="checkbox" id="classifier-fast">
+                    <input type="checkbox" role="switch" id="classifier-fast">
                     <span>fast path — obvious turns skip the brain</span>
                 </label>
                 <label class="re-inline-label" for="classifier-threshold"
@@ -139,7 +139,7 @@
             <div class="re-row">
                 <label class="re-label" for="budget-enabled">Budget awareness</label>
                 <label class="re-toggle">
-                    <input type="checkbox" id="budget-enabled">
+                    <input type="checkbox" role="switch" id="budget-enabled">
                     <span>use live plan usage when routing</span>
                 </label>
                 <label class="re-inline-label" for="budget-low"
@@ -189,7 +189,7 @@
                 <div class="re-row">
                     <label class="re-label" for="rage-enabled">Frustration analysis</label>
                     <label class="re-toggle">
-                        <input type="checkbox" id="rage-enabled">
+                        <input type="checkbox" role="switch" id="rage-enabled">
                         <span>watch for "still broken" / "you said you fixed it" complaints</span>
                     </label>
                 </div>

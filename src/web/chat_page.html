@@ -8,7 +8,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <title>Chat - Cuttle AI Assistant</title>
-    <link rel="stylesheet" href="/css/ui_boot.css?v=20261122popupContrast">
+    <link rel="stylesheet" href="/css/ui_boot.css?v=20261130switch">
     <script src="/js/shared/ui_boot.js?v=20261118studio2"></script>
     <script src="/js/shared/chat_display.js?v=20261119studio3"></script>
     <script src="/js/shared/progress_model.js?v=20261107progress"></script>
@@ -111,14 +111,14 @@
                     <strong class="chat-popover-section">View</strong>
                     <label><input type="radio" name="chatHistoryLayout" value="projects" data-history-display-pref="layout"> Grouped by project</label>
                     <label><input type="radio" name="chatHistoryLayout" value="recent" data-history-display-pref="layout"> Recent first</label>
-                    <label><input type="checkbox" data-history-display-pref="dividers"> Row dividers</label>
+                    <label><input type="checkbox" role="switch" data-history-display-pref="dividers"> Row dividers</label>
                     <strong class="chat-popover-section">Show on each chat</strong>
-                    <label><input type="checkbox" data-history-display-pref="project"> Project</label>
-                    <label class="history-display-suboption"><input type="checkbox" data-history-display-pref="worktree"> Worktree</label>
-                    <label class="history-display-suboption"><input type="checkbox" data-history-display-pref="branch"> Branch</label>
-                    <label><input type="checkbox" data-history-display-pref="agent"> Agent chip</label>
-                    <label class="history-display-suboption"><input type="checkbox" data-history-display-pref="allAgents"> All agent chips</label>
-                    <label><input type="checkbox" data-history-display-pref="commands"> Command chips</label>
+                    <label><input type="checkbox" role="switch" data-history-display-pref="project"> Project</label>
+                    <label class="history-display-suboption"><input type="checkbox" role="switch" data-history-display-pref="worktree"> Worktree</label>
+                    <label class="history-display-suboption"><input type="checkbox" role="switch" data-history-display-pref="branch"> Branch</label>
+                    <label><input type="checkbox" role="switch" data-history-display-pref="agent"> Agent chip</label>
+                    <label class="history-display-suboption"><input type="checkbox" role="switch" data-history-display-pref="allAgents"> All agent chips</label>
+                    <label><input type="checkbox" role="switch" data-history-display-pref="commands"> Command chips</label>
                 </div>
             </div>
 

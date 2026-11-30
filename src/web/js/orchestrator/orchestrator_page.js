@@ -313,7 +313,7 @@
                     ? `<input data-cp-n type="number" min="2" max="20" value="${M.esc(f.n)}" aria-label="Times in a row">`
                     : c.id === 'watched_paths'
                         ? `<input data-cp-regex value="${M.esc(f.regex || '')}" placeholder="^(api|schema)/ or \\.sql$" aria-label="Path pattern" spellcheck="false">` : '';
-            return `<div class="orch-checkpoint" data-cp="${c.id}"><label class="orch-checkpoint-head"><input type="checkbox" data-cp-on${f.on ? ' checked' : ''}> ${M.esc(c.label)}</label>
+            return `<div class="orch-checkpoint" data-cp="${c.id}"><label class="orch-checkpoint-head"><input type="checkbox" role="switch" data-cp-on${f.on ? ' checked' : ''}> ${M.esc(c.label)}</label>
                 <div class="orch-checkpoint-opts"${f.on ? '' : ' hidden'}>${param}<select data-cp-do aria-label="What happens">${opts(f.do)}</select></div></div>`;
         }).join('');
     }

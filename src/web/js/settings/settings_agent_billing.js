@@ -80,6 +80,7 @@
         const fbControl = el('div', '', 'setting-control');
         const fb = el('input');
         fb.type = 'checkbox';
+        fb.setAttribute('role', 'switch');
         fb.checked = !!view.fallback_enabled;
         fb.setAttribute('aria-label', label + ' automatic API fallback');
         fbControl.append(fb);
@@ -107,6 +108,7 @@
         const stopControl = el('div', '', 'setting-control');
         const stops = el('input');
         stops.type = 'checkbox';
+        stops.setAttribute('role', 'switch');
         stops.checked = view.budget_stops !== false;
         stops.setAttribute('aria-label', label + ' stop API turns when the budget is spent');
         stopControl.append(stops);
