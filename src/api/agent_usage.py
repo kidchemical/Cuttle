@@ -1155,8 +1155,9 @@ def _claude_limit_scope(item: Dict[str, Any]) -> str:
 
 
 def claude_model_family(model: Any) -> str:
-    """``claude-fable-5-2`` / ``fable`` / ``Fable 5.2`` → ``fable``; '' when unknown."""
-    raw = str(model or "").strip().lower().replace(" ", "-")
+    """``claude-fable-5-2`` / ``fable`` / ``Fable 5.2`` / ``opus[1m]`` → family; '' when unknown."""
+    # ``[1m]`` picks a context window, not a model: ``opus[1m]`` shares ``opus``'s limits.
+    raw = re.sub(r"\[.*?\]", "", str(model or "")).strip().lower().replace(" ", "-")
     if raw.startswith("claude-"):
         raw = raw[7:]
     return raw.split("-")[0] if raw else ""

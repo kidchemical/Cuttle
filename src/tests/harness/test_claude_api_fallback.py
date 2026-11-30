@@ -249,6 +249,9 @@ def test_exhaustion_is_per_model_family(cfg):
     assert fb.exhausted_until(now, model="fable")
     assert fb.exhausted_until(now, model="claude-opus-5-5") is None
     assert fb.exhausted_until(now) is None
+    # A context-window suffix is the same model's limits.
+    assert fb.exhausted_until(now, model="fable[1m]")
+    assert fb.model_family("claude-opus-5-5[1m]") == fb.model_family("opus[1m]") == "opus"
 
 
 def _run_model(monkeypatch, tmp_path, replies, model):
