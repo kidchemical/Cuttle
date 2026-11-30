@@ -3847,6 +3847,12 @@
     // menu + rename/delete modal lifecycle live in chat_history_panel.js
     // (CuttleChatHistoryPanel). The page supplies row/header renderers, project
     // resolution, session/attention capabilities and action effects.
+    const historyDisplay = CuttleChatHistoryDisplay.create({
+        doc: document,
+        storage: localStorage,
+        onLayoutChange: () => historyPanel.reloadKeepingSearch(),
+    });
+
     const historyPanel = CuttleChatHistoryPanel.create({
         win: window,
         doc: document,
@@ -3879,6 +3885,7 @@
         sessionHasPausedFollowup,
         sessionHasActiveFollowup,
         refreshLocalOpenPanes,
+        historyLayout: historyDisplay.layout,
         // Row menu + modal orchestration capabilities.
         buildSessionMenuHTML: sessionMenu.html,
         refreshGitPushMenuMode: gitPush.refreshMenuMode,
@@ -6578,52 +6585,6 @@
     }
     
     // Chat history panel management
-    function setupHistoryDisplayFilters() {
-        const button = document.getElementById('chatHistoryFilterButton');
-        const popover = document.getElementById('chatHistoryDisplayFilters');
-        if (!button || !popover) return;
-        const key = 'chatHistoryDisplayFilters';
-        const defaults = { project: false, worktree: true, branch: true, agent: true, allAgents: false, commands: false };
-        let prefs = defaults;
-        try { prefs = Object.assign({}, defaults, JSON.parse(localStorage.getItem(key) || '{}')); } catch (_) {}
-        const apply = () => {
-            document.body.classList.toggle('history-hide-project', !prefs.project);
-            document.body.classList.toggle('history-hide-worktree', !prefs.worktree);
-            document.body.classList.toggle('history-hide-branch', !prefs.branch);
-            document.body.classList.toggle('history-hide-agents', !prefs.agent);
-            document.body.classList.toggle('history-last-agent-only', prefs.agent && !prefs.allAgents);
-            document.body.classList.toggle('history-hide-commands', !prefs.commands);
-            popover.querySelectorAll('[data-history-display-pref]').forEach((input) => {
-                input.checked = !!prefs[input.dataset.historyDisplayPref];
-            });
-        };
-        apply();
-        button.addEventListener('click', (event) => {
-            event.stopPropagation();
-            popover.hidden = !popover.hidden;
-            button.setAttribute('aria-expanded', popover.hidden ? 'false' : 'true');
-        });
-        popover.addEventListener('click', (event) => event.stopPropagation());
-        popover.addEventListener('change', (event) => {
-            const input = event.target.closest('[data-history-display-pref]');
-            if (!input) return;
-            prefs[input.dataset.historyDisplayPref] = input.checked;
-            try { localStorage.setItem(key, JSON.stringify(prefs)); } catch (_) {}
-            apply();
-        });
-        document.addEventListener('click', (event) => {
-            if (popover.hidden || popover.contains(event.target) || button.contains(event.target)) return;
-            popover.hidden = true;
-            button.setAttribute('aria-expanded', 'false');
-        });
-        document.addEventListener('keydown', (event) => {
-            if (event.key !== 'Escape' || popover.hidden) return;
-            popover.hidden = true;
-            button.setAttribute('aria-expanded', 'false');
-            button.focus();
-        });
-    }
-
     function getChatHistoryPanel() {
         return document.getElementById('chatHistoryPanel');
     }
@@ -12762,7 +12723,7 @@
             historyScroll.addEventListener('scroll', function () { historyPanel.closeMenu(); }, { passive: true });
         }
         historyPanel.setupModals();
-        setupHistoryDisplayFilters();
+        historyDisplay.setup();
         gitPush.setupConfirmModal();
 
         // Cross-device: refresh open session when tab becomes visible / focused

@@ -846,7 +846,7 @@ body.light-mode .chat-session-title-text {
     color: var(--text-primary);
 }
 
-.chat-history-filter-button {
+.chat-history-view-button {
     flex: 0 0 34px;
     width: 34px;
     height: 34px;
@@ -859,9 +859,9 @@ body.light-mode .chat-session-title-text {
     color: var(--text-secondary);
     cursor: pointer;
 }
-.chat-history-filter-button:hover,
-.chat-history-filter-button[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
-.chat-history-display-filters {
+.chat-history-view-button:hover,
+.chat-history-view-button[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
+.chat-history-view-options {
     position: absolute;
     z-index: 50;
     top: 52px;
@@ -875,17 +875,20 @@ body.light-mode .chat-session-title-text {
     box-shadow: 0 8px 28px rgba(0,0,0,.24);
     font-size: 13px;
 }
-.chat-history-display-filters[hidden] { display: none; }
-.chat-history-display-filters strong { display: block; margin: 0 0 8px; }
-.chat-history-display-filters label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
-.chat-history-display-filters label.history-display-suboption { padding-left: 18px; color: var(--text-secondary); }
-.chat-history-display-filters input { accent-color: var(--accent-color, #4f8cff); }
+.chat-history-view-options[hidden] { display: none; }
+.chat-history-view-options strong { display: block; margin: 0 0 8px; }
+.chat-history-view-options strong:not(:first-child) { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color, rgba(128,128,128,.3)); }
+.chat-history-view-options label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+.chat-history-view-options label.history-display-suboption { padding-left: 18px; color: var(--text-secondary); }
+.chat-history-view-options input { accent-color: var(--accent-color, #4f8cff); }
 body.history-hide-project .chat-history .slash-command-chip--project { display: none !important; }
 body.history-hide-worktree .chat-history .history-worktree-mark { display: none !important; }
 body.history-hide-branch .chat-history .slash-command-chip--project .slash-chip-seg--branch { display: none !important; }
 body.history-hide-agents .chat-history .history-agent-chip.is-agent-chip { display: none !important; }
 body.history-last-agent-only .chat-history .history-agent-chip.is-agent-chip:not(.is-last-agent-chip) { display: none !important; }
 body.history-hide-commands .chat-history .history-agent-chip.is-command-chip { display: none !important; }
+/* Row dividers (view options): a hairline between chats instead of floating pills. */
+body.history-row-dividers .chat-history .chat-history-item { margin: 0; border-radius: 0; border-bottom: 1px solid var(--border-color, rgba(128,128,128,.2)); }
 
 /* Search input + close button share one row */
 .chat-history-panel-top {

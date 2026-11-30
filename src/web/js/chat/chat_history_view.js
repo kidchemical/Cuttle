@@ -823,6 +823,32 @@
         return list;
     }
 
+    /**
+     * The "Recent" layout: every chat in one group, no project headers.
+     * Unread chats first, then most recent message; same paging as a project.
+     * opts: { hasUnread(sessionId, sessionObj) }
+     */
+    function recentHistoryGroup(entries, opts) {
+        const hasUnread = opts && typeof opts.hasUnread === 'function' ? opts.hasUnread : null;
+        const unread = new Map();
+        const list = (entries || []).slice();
+        list.forEach((entry) => {
+            unread.set(entry, !!(hasUnread && hasUnread(entry.sessionId, historyGroupEntrySessionObj(entry))));
+        });
+        list.sort((a, b) => {
+            const ua = unread.get(a) ? 0 : 1;
+            const ub = unread.get(b) ? 0 : 1;
+            if (ua !== ub) return ua - ub;
+            const d = (b.updated || 0) - (a.updated || 0);
+            if (d !== 0) return d;
+            return String(b.sessionId).localeCompare(String(a.sessionId), undefined, {
+                numeric: true,
+            });
+        });
+        const latest = list.reduce((max, e) => Math.max(max, Number(e.updated) || 0), 0);
+        return { project: { key: '__recent__', id: null, name: 'Recent', path: '' }, entries: list, latest };
+    }
+
     root.CuttleChatHistoryView = {
         HISTORY_GROUP_PREVIEW_LIMIT,
         HISTORY_GROUP_PAGE_SIZE,
@@ -854,5 +880,6 @@
         historySubagentToggleTitle,
         renderHistoryGroupBody,
         groupSessionsByProject,
+        recentHistoryGroup,
     };
 })(globalThis);

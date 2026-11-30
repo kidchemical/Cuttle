@@ -1801,6 +1801,21 @@
                 `, deps.renderArchivedSection);
                 return;
             }
+            const afterPaint = () => {
+                deps.syncHistoryRunningIndicators();
+                deps.syncHistoryUnreadIndicators();
+                applyHistorySubagentExpandState();
+                deps.scheduleSlashChipCompactLabels(historyContainer);
+                deps.renderArchivedSection();
+            };
+            if (typeof deps.historyLayout === 'function' && deps.historyLayout() === 'recent') {
+                // One header-less section: no project dividers, same paging.
+                const group = view.recentHistoryGroup(entries, { hasUnread: deps.sessionHasUnread });
+                const safeKey = escapeHtml(String(group.project.key));
+                view.paint(historyContainer, `<div class="history-section history-recent-list" data-project-key="${safeKey}">`
+                    + `<div class="history-section-body">${renderHistoryGroupBody(group, renderEntry)}</div></div>`, afterPaint);
+                return;
+            }
             const groups = view.groupSessionsByProject(entries, {
                 resolveSessionProjectInfo: deps.resolveSessionProjectInfo,
                 entryIsStarred: view.entryIsStarred,
@@ -1837,13 +1852,7 @@
                 html += `<div class="history-section-body">${renderHistoryGroupBody(group, renderEntry)}</div>`;
                 html += '</div>';
             });
-            view.paint(historyContainer, html, () => {
-                deps.syncHistoryRunningIndicators();
-                deps.syncHistoryUnreadIndicators();
-                applyHistorySubagentExpandState();
-                deps.scheduleSlashChipCompactLabels(historyContainer);
-                deps.renderArchivedSection();
-            });
+            view.paint(historyContainer, html, afterPaint);
         }
 
         return {
