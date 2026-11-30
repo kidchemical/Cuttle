@@ -478,6 +478,12 @@
     const generation = CuttleChatGeneration.createGenerationState();
     /** Session ids known to be generating (local stream and/or remote live status). */
     const runningSessionIds = new Set();
+    /**
+     * Session whose host maintenance (auto-compact) is running. The server
+     * answers sends with busy until it ends, so follow-ups must wait: draining
+     * here used to loop send -> busy -> re-queue (toast each time).
+     */
+    let maintenanceSessionId = null;
     /** Sessions with an active action form (pending restart / watch) — same spinner. */
     const formAwaitingSessionIds = new Set();
     /**
@@ -823,6 +829,7 @@
         if (isLoadingThisSession()) return true;
         if (document.getElementById('typing-indicator-remote')) return true;
         if (session.current() == null) return false;
+        if (maintenanceSessionId != null && sessionIdsEqual(maintenanceSessionId, session.current())) return true;
         return [...runningSessionIds].some((rid) => sessionIdsEqual(rid, session.current()));
     }
 
@@ -7978,6 +7985,7 @@
             const liveActiveOther = remoteLiveStatusLooksActive(liveStatus);
             const otherIsBackground = !!(liveStatus && liveStatus.maintenance);
             if (session.current() && liveActiveOther && otherIsBackground) {
+                maintenanceSessionId = session.current();
                 timelineNotices().setLive({
                     type: 'compact',
                     label: (liveStatus && liveStatus.status) || 'Auto-compacting…',
@@ -8007,6 +8015,8 @@
             removeRemoteWaitingIndicator();
             timelineNotices().setLive(null);
             if (session.current()) setHistorySessionRunning(session.current(), false);
+            maintenanceSessionId = liveStatus && liveStatus.maintenance
+                && remoteLiveStatusLooksActive(liveStatus) ? session.current() : null;
             return;
         }
         // live-status is fetched in parallel with messages; a reply can already be
@@ -8021,7 +8031,12 @@
             || !turnAlreadyShowsAssistantReply()
         );
         const statusLabel = (liveStatus && liveStatus.status) || 'Waiting for reply…';
-        const wasGeneratingUi = !!document.getElementById('typing-indicator-remote')
+        const wasMaintenance = maintenanceSessionId != null
+            && session.current() != null
+            && sessionIdsEqual(maintenanceSessionId, session.current());
+        maintenanceSessionId = liveActive && isBackground ? session.current() : null;
+        const wasGeneratingUi = wasMaintenance
+            || !!document.getElementById('typing-indicator-remote')
             || (session.current() != null
                 && [...runningSessionIds].some((rid) => sessionIdsEqual(rid, session.current())));
         // Compaction notice is inline only — never the history / title spinner,

@@ -36,6 +36,19 @@ def test_is_session_generating_scopes_local_loading():
     assert "if (isLoading) return true;" not in fn
 
 
+def test_auto_compact_holds_followup_drain():
+    """Compaction makes the server answer busy: draining then looped send -> re-queue."""
+    src = CHAT_JS.read_text(encoding="utf-8")
+    fn = src.split("function isSessionGenerating()", 1)[1].split("\n    function ", 1)[0]
+    assert "maintenanceSessionId" in fn
+    live = src.split("function updateRemoteWaitingFromMessages(messages, liveStatus)", 1)[1].split(
+        "\n    function ", 1
+    )[0]
+    assert "maintenanceSessionId = liveActive && isBackground ? session.current() : null;" in live
+    # Compaction ending must drain what waited for it.
+    assert "const wasGeneratingUi = wasMaintenance" in live
+
+
 def test_create_new_chat_reables_welcome_composer():
     src = CHAT_JS.read_text(encoding="utf-8")
     # 3B step 4 moved createNewChat into chat_session.js; the page keeps a thin
