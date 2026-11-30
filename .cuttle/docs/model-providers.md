@@ -89,6 +89,13 @@ Flask restart; then refresh the Settings page.
 
 ## CLI subscription login and task controls
 
+Settings → Agents → Billing preserves the user's Claude subscription-first or
+API-first choice and optional automatic fallback. The optional monthly cap is
+blank by default; it limits only Cuttle's recorded Claude Code API spend. The
+spend ledger is not the Console credit balance or organization-wide spending.
+The credit status is the last observed API success or low-credit error, with a
+timestamp; use the linked Claude Console billing page for the actual balance.
+
 “Subscription login” means the existing vendor CLI login: `claude auth login`
 using Claude.ai, or `codex login` using ChatGPT. It does not create a new Cuttle
 account or API credential. Each helper receives a separate child environment

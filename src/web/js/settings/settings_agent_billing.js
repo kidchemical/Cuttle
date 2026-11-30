@@ -42,12 +42,14 @@
     /** One status line for an agent's API side. Pure. */
     function statusLine(view) {
         const v = view || {};
-        if (v.killed) return 'API billing is switched off on this server (CUTTLE_CLAUDE_API_FALLBACK=0).';
-        if (!v.has_key) return 'No Anthropic API key yet — add one in Settings → Providers. Until then every turn uses the subscription.';
         const spent = '$' + Number(v.month_usd || 0).toFixed(2);
-        return v.monthly_budget_usd
-            ? spent + ' of $' + Number(v.monthly_budget_usd).toFixed(0) + ' API budget spent this month.'
-            : spent + ' API credit spent this month (no budget cap).';
+        const signal = v.credit_signal || {};
+        const state = signal.status === 'ok' ? 'OK' : signal.status === 'out_of_credit' ? 'out of credit' : 'unknown';
+        const when = signal.observed_at ? new Date(signal.observed_at * 1000).toLocaleString() : 'never';
+        const route = v.killed ? ' API billing is switched off on this server (CUTTLE_CLAUDE_API_FALLBACK=0).'
+            : !v.has_key ? ' No Anthropic API key yet — add one in Settings → Providers.' : '';
+        return spent + (v.monthly_budget_usd ? ' of $' + Number(v.monthly_budget_usd).toFixed(0) + ' cap' : '')
+            + ' spent by Cuttle this month. Credit status: ' + state + ' (last observed ' + when + ').' + route;
     }
 
     function agentRow(agent, view, onSaved) {
@@ -97,13 +99,17 @@
         budgetRow.append(budgetLab, budgetControl);
 
         const note = el('div', statusLine(view), 'setting-description');
+        const link = el('a', 'View actual balance in Claude Console');
+        link.href = 'https://platform.claude.com/settings/billing';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
         const actions = el('div', '', 'provider-picker');
         const save = el('button', 'Save billing', 'control-button btn-start');
         save.type = 'submit';
         actions.append(save);
         const status = el('div', '', 'setting-description');
         status.setAttribute('role', 'status');
-        wrap.append(row, fbRow, budgetRow, note, actions, status);
+        wrap.append(row, fbRow, budgetRow, note, link, actions, status);
         wrap.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             save.disabled = true;

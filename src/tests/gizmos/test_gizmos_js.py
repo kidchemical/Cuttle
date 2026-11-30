@@ -125,6 +125,14 @@ out.apiCredit = {key: M.dataKey(clG), plainKey: M.dataKey({...clG, config: {agen
   codexKey: M.dataKey({...clG, config: {agent: 'codex', billing: 'api'}}),
   currentTip: M.renderDetailHtml(clG, {...clData, billing: {view: 'current', shown: 'api'}}, now)
     .includes('Current mode: showing API credit')};
+const uncapped = {...clData, windows: [{id: 'api_credit', label: 'Cuttle API spend', used_percent: null,
+  remaining_percent: null, value_text: '$202.00 spent by Cuttle this month'}],
+  extras: {claude_credit_status: 'Credit status: out of credit (last observed yesterday)',
+    claude_billing_url: 'https://platform.claude.com/settings/billing'}};
+const ucModel = M.meterModel(clG, uncapped, now);
+const ucDetail = M.renderDetailHtml(clG, uncapped, now);
+out.uncapped = {value: ucModel.value, noBar: !ucModel.hasBar && !ucDetail.includes('gizmo-bar'),
+  status: ucDetail.includes('out of credit'), link: ucDetail.includes('https://platform.claude.com/settings/billing')};
 console.log(JSON.stringify(out));
 """
 
@@ -635,6 +643,8 @@ def test_claude_meter_api_credit_row(harness):
     assert a["codexKey"] == "usage:codex" and a["currentTip"]
     assert a["picked"] == "api_credit" and a["pinned"] == "weekly"
     assert a["rowText"] and a["detail"]
+    assert harness["uncapped"] == {"value": "$202.00 spent by Cuttle this month", "noBar": True,
+                                    "status": True, "link": True}
 
 
 def test_popover_and_popout_grow_with_interface_text_size():

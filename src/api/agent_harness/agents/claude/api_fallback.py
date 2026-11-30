@@ -196,7 +196,7 @@ def footer(cost: Optional[float], month_usd: float, budget: Optional[float], unt
     parts = ["Billed to Claude API credit"]
     if cost is not None:
         parts[0] += f": {usd(cost)}"
-    tail = usd(month_usd) + (f" of ${budget:,.0f}" if budget else "") + " this month"
+    tail = usd(month_usd) + (f" of ${budget:,.0f} cap" if budget else "") + " spent by Cuttle this month"
     parts.append(tail)
     if until:
         parts.append("subscription resets " + datetime.fromtimestamp(until).strftime("%a %H:%M"))
@@ -282,6 +282,7 @@ def settings_view() -> Dict[str, Any]:
         "has_key": bool(api_key()),
         "killed": killed(),
         "month_usd": month_spend()["usd"],
+        "credit_signal": credit_signal(),
     }
 
 
@@ -393,7 +394,34 @@ def _db() -> sqlite3.Connection:
         "CREATE TABLE IF NOT EXISTS spend (ts REAL NOT NULL, month TEXT NOT NULL,"
         " chat_session_id TEXT, model TEXT, cost_usd REAL NOT NULL)"
     )
+    conn.execute("CREATE TABLE IF NOT EXISTS credit_signal (id INTEGER PRIMARY KEY CHECK (id=1), status TEXT NOT NULL, ts REAL NOT NULL)")
     return conn
+
+
+def observe_api_result(raw: Dict[str, Any], now: Optional[float] = None) -> None:
+    """Persist only a confirmed API success or Anthropic's low-credit error."""
+    text = f"{raw.get('error') or ''}\n{raw.get('output') or ''}"
+    if raw.get("success") and not raw.get("detached"):
+        status = "ok"
+    elif re.search(r"credit balance is too low", text, re.I):
+        status = "out_of_credit"
+    else:
+        return
+    try:
+        with _db() as conn:
+            conn.execute("INSERT INTO credit_signal VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, ts=excluded.ts WHERE excluded.ts >= credit_signal.ts",
+                         (status, time.time() if now is None else now))
+    except sqlite3.Error as exc:
+        print(f"[claude api_fallback] credit signal not recorded: {exc}", flush=True)
+
+
+def credit_signal() -> Dict[str, Any]:
+    try:
+        with _db() as conn:
+            row = conn.execute("SELECT status, ts FROM credit_signal WHERE id=1").fetchone()
+    except sqlite3.Error:
+        row = None
+    return {"status": row[0], "observed_at": row[1]} if row else {"status": "unknown", "observed_at": None}
 
 
 def record_spend(cost: Optional[float], *, chat_session_id: Optional[str], model: str,
@@ -442,11 +470,11 @@ def available() -> str:
 def credit_status(now: Optional[float] = None) -> str:
     """Short state of the API-credit route for the meter's info tooltip.
 
-    "ready" = the automatic fallback is armed but idle: turns run on the
+    "configured" = the automatic fallback is armed but idle: turns run on the
     subscription and only move to API credit if it hits its limit.
     """
     if default_billing() == "api" and not api_ready():
-        return "API first"
+        return "API first configured"
     state = available()
     if state == "disabled":
         return "fallback off"
@@ -459,7 +487,7 @@ def credit_status(now: Optional[float] = None) -> str:
         return "covering " + ", ".join(
             f"{fam.title() or 'default model'} until {datetime.fromtimestamp(until).strftime('%a %H:%M')}"
             for fam, until in sorted(covering.items()))
-    return "fallback ready"
+    return "fallback configured"
 
 
 def merge_claude_usage(snap: Dict[str, Any], now: Optional[float] = None) -> Dict[str, Any]:
@@ -472,17 +500,23 @@ def merge_claude_usage(snap: Dict[str, Any], now: Optional[float] = None) -> Dic
     out = dict(snap or {})
     spent = month_spend(now)
     cap = budget_usd()
-    used_pct = min(100.0, spent["usd"] / cap * 100.0) if cap else 0.0
+    used_pct = min(100.0, spent["usd"] / cap * 100.0) if cap else None
+    signal = credit_signal()
+    observed = (datetime.fromtimestamp(signal["observed_at"]).strftime("%Y-%m-%d %H:%M")
+                if signal["observed_at"] else "never")
+    signal_text = {"ok": "OK", "out_of_credit": "out of credit", "unknown": "unknown"}[signal["status"]]
     window = {
-        "id": "api_credit", "label": "API credit",
-        "used_percent": round(used_pct, 2), "remaining_percent": round(100.0 - used_pct, 2),
+        "id": "api_credit", "label": "Cuttle API spend",
+        "used_percent": round(used_pct, 2) if cap else None, "remaining_percent": round(100.0 - used_pct, 2) if cap else None,
         "reset_at": int(next_month_epoch(now)),
-        "value_text": (usd(max(0.0, cap - spent["usd"])) + " left") if cap else (usd(spent["usd"]) + " used"),
+        "value_text": (usd(max(0.0, cap - spent["usd"])) + " cap left") if cap else (usd(spent["usd"]) + " spent by Cuttle this month"),
     }
     out["windows"] = [w for w in out.get("windows") or [] if isinstance(w, dict) and w.get("id") != "api_credit"] + [window]
     extras = dict(out.get("extras") or {})
-    extras["api_credit"] = (f"{usd(spent['usd'])}" + (f" of ${cap:,.0f}" if cap else "")
-                            + f" this month ({spent['turns']} turns) · {credit_status(now)}")
+    extras["api_credit"] = (f"{usd(spent['usd'])}" + (f" of ${cap:,.0f} cap" if cap else "")
+                            + f" spent by Cuttle this month ({spent['turns']} turns) · credit: {signal_text} (last observed {observed}) · {credit_status(now)}")
+    extras["claude_billing_url"] = "https://platform.claude.com/settings/billing"
+    extras["claude_credit_status"] = f"Credit status: {signal_text} (last observed {observed})"
     out["extras"] = extras
     out["billing"] = billing_info(snap, now)
     if out.get("blocked") and not available():
@@ -528,6 +562,6 @@ def claude_usage_view(snap: Dict[str, Any], view: str, now: Optional[float] = No
         spent = api_ready() == "over_budget"
         out.update(windows=row, primary_window="api_credit", plan="API", blocked=spent,
                    unblock_at=row[0]["reset_at"] if spent and row else None,
-                   extras={"api_credit": out["extras"]["api_credit"]})
+                   extras={k: out["extras"][k] for k in ("api_credit", "claude_billing_url", "claude_credit_status")})
     out["billing"] = {**out["billing"], "view": view, "shown": shown}
     return out

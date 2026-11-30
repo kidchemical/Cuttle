@@ -107,21 +107,29 @@
         }
         const win = pickWindow(data, cfg);
         const rows = windows.map(w => {
-            const left = clampPct(w.remaining_percent);
+            const left = w.remaining_percent == null ? null : clampPct(w.remaining_percent);
             return {
-                id: w.id, label: w.label, remaining: left, used: 100 - left,
+                id: w.id, label: w.label, remaining: left, used: left == null ? null : 100 - left,
                 valueText: w.value_text ? String(w.value_text) : '',
-                pct: show === 'used' ? 100 - left : left,
+                pct: left == null ? null : (show === 'used' ? 100 - left : left),
                 resetText: w.reset_at ? relative(w.reset_at, nowMs) : '',
                 resetAbs: absolute(w.reset_at),
-                tone: toneFor(left, left <= 0 && !!data.blocked),
+                tone: toneFor(left, left != null && left <= 0 && !!data.blocked),
                 active: !!win && w.id === win.id,
             };
         });
         // Percent source: a readout pct, else the picked window's remaining.
         let remainingPct = null;
         if (readout && Number.isFinite(Number(readout.pct))) remainingPct = clampPct(readout.pct);
-        else if (win) remainingPct = clampPct(win.remaining_percent);
+        else if (win && win.remaining_percent != null) remainingPct = clampPct(win.remaining_percent);
+        if (win && win.value_text && remainingPct == null) {
+            return { ...base, hasBar: false, pctKnown: false, metric: 'amount',
+                value: String(win.value_text), valueLabel: '', caption: win.label,
+                resetText: '', rows, tone: 'unknown', state: data.blocked ? 'blocked' : 'ok',
+                error: data.error || '', stale: !!data.stale, plan: data.plan || '',
+                updatedAt: data.updated_at || null, unblockAt: data.unblock_at || null,
+                extras: data.extras || {} };
+        }
         // Effective readout unit. `auto` = the provider's natural headline
         // (amount for a dollar readout, percent for plan windows); `amount`
         // falls back to percent when the provider reports no dollars.
@@ -180,7 +188,7 @@
         if (!model.hasBar && model.value && model.value !== '…') {
             lines.push(model.value + (model.valueLabel ? ' ' + model.valueLabel : ''));
         }
-        model.rows.forEach(r => lines.push(r.label + ': ' + Math.round(r.remaining) + '% left'
+        model.rows.forEach(r => lines.push(r.label + ': ' + (r.valueText || (Math.round(r.remaining) + '% left'))
             + (r.resetText ? ' · resets ' + r.resetText : '')));
         if (model.resetText && model.state === 'blocked') lines.push(model.resetText);
         if (model.error) lines.push('⚠ ' + model.error);
@@ -222,7 +230,7 @@
                 + escape(r.resetText.replace(/^in /, '')) + '</span>' : '')
             + '<span class="gizmo-row-value">' + (r.valueText ? escape(r.valueText) : Math.round(r.pct) + '%') + '</span>'
             + '</div>'
-            + bar(r.pct, 'gizmo-bar--row') + '</div>').join('') + '</div>';
+            + (r.pct == null ? '' : bar(r.pct, 'gizmo-bar--row')) + '</div>').join('') + '</div>';
     }
 
     /** Per-meter footprint: the ring/card, a slim label + bar, or the bar alone. */
@@ -363,7 +371,11 @@
                     pct: model.pct, tone: model.tone, active: true }] })
                 : '<div class="gizmo-detail-empty">' + escape(readout || 'Loading…') + '</div>';
         }
-        return '<div class="gizmo-detail">' + head + status + body + '</div>';
+        const billingLink = model.extras && model.extras.claude_billing_url === 'https://platform.claude.com/settings/billing'
+            ? '<a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener noreferrer">View actual balance in Claude Console</a>' : '';
+        const creditStatus = model.extras && model.extras.claude_credit_status
+            ? '<div class="gizmo-detail-status">' + escape(model.extras.claude_credit_status) + '</div>' : '';
+        return '<div class="gizmo-detail">' + head + status + body + creditStatus + billingLink + '</div>';
     }
 
     /** Where a gizmo actually renders on this surface. */

@@ -69,6 +69,18 @@ two-letter tag and the bar only; the title bar pill ignores it),
 `current` follows the install default, not a chat's own Billing pin. The old
 `api_credit: true` flag reads as `both`.
 
+Claude's API row is the cost of API-billed Claude Code turns recorded by this
+Cuttle installation in the local calendar month, not the organization's credit
+balance or total Anthropic spend. With no optional cap it shows dollars spent
+without a percentage bar. With a cap it shows the remaining Cuttle cap, not
+remaining prepaid credit. The detail panel links to the Claude Console billing
+page for the actual balance and shows the last observed API credit signal:
+unknown until an API turn succeeds or reports a low credit balance, then OK or
+out of credit with a timestamp. This is a past observation, not a live balance;
+the next successful API turn clears an out-of-credit signal. An unrelated API
+error does not change it. Anthropic documents [usage and cost reports](https://platform.claude.com/docs/en/manage-claude/usage-cost-api),
+but does not document a remaining prepaid balance endpoint.
+
 ```bash
 PYTHONPATH=src .venv/bin/python -m api.gizmos create usage_meter --agent claude --billing api --id claude-api
 ```

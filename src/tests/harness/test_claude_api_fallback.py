@@ -80,11 +80,42 @@ def test_budget_and_api_credit_row(cfg):
     fb.record_spend(0, chat_session_id="1", model="opus")  # nothing billed: not a row
     snap = fb.merge_claude_usage(_sub())
     row = snap["windows"][-1]
-    assert row["id"] == "api_credit" and row["used_percent"] == 75.0 and row["value_text"] == "$50.00 left"
-    assert "$150.00 of $200 this month (1 turns)" in snap["extras"]["api_credit"]
+    assert row["id"] == "api_credit" and row["used_percent"] == 75.0 and row["value_text"] == "$50.00 cap left"
+    assert "$150.00 of $200 cap spent by Cuttle this month (1 turns)" in snap["extras"]["api_credit"]
     assert "primary_window" not in snap and not snap["blocked"]
     fb.record_spend(60.0, chat_session_id="2", model="opus")
     assert fb.available() == "over_budget"
+
+
+def test_uncapped_spend_and_observed_credit_state(cfg, monkeypatch, tmp_path):
+    cfg["agent_billing_fallback"]["claude"].pop("monthly_budget_usd")
+    fb.record_spend(202, chat_session_id="1", model="opus")
+    row = fb.merge_claude_usage(_sub())["windows"][-1]
+    assert row["remaining_percent"] is None
+    assert row["value_text"] == "$202.00 spent by Cuttle this month"
+    assert "of $" not in fb.footer(1, 202, None, None)
+    assert fb.credit_signal()["status"] == "unknown"
+
+    cfg["agent_billing_fallback"]["claude"]["prefer"] = "api"
+    low = {"success": False, "error": "Your credit balance is too low to access the Anthropic API."}
+    out, calls = _run_adapter(monkeypatch, tmp_path, [low, _ok()])
+    assert out.success and len(calls) == 2  # API-first refusal falls back to subscription
+    state = fb.credit_signal()
+    assert state["status"] == "out_of_credit" and state["observed_at"]
+    assert "out of credit" in fb.settings_view()["credit_signal"]["status"].replace("_", " ")
+    fb.observe_api_result({"success": False, "error": "invalid api key"})
+    assert fb.credit_signal() == state
+    _run_adapter(monkeypatch, tmp_path, [_ok(0)])
+    assert fb.credit_signal()["status"] == "ok"
+
+
+def test_credit_signal_timestamp_order_and_fallback_failure(cfg, monkeypatch, tmp_path):
+    fb.observe_api_result({"success": True}, now=200)
+    fb.observe_api_result({"success": False, "error": "credit balance is too low"}, now=100)
+    assert fb.credit_signal() == {"status": "ok", "observed_at": 200}
+    low = {"success": False, "error": "credit balance is too low", "output": "", "usage": {}}
+    out, _ = _run_adapter(monkeypatch, tmp_path, [_limit(), low])
+    assert not out.success and fb.credit_signal()["status"] == "out_of_credit"
 
 
 def test_exhausted_subscription_is_not_blocked_while_the_key_covers_it(cfg):
@@ -138,7 +169,7 @@ def test_claude_meter_billing_views(cfg, monkeypatch):
     assert ids(api) == ["api_credit"]
     data = meter.resolve_data(api, False)
     assert data["plan"] == "API" and data["primary_window"] == "api_credit" and not data["blocked"]
-    assert set(data["extras"]) == {"api_credit"}
+    assert set(data["extras"]) == {"api_credit", "claude_credit_status", "claude_billing_url"}
     assert ids({"agent": "claude", "billing": "both"})[-1] == "api_credit" and len(ids({"agent": "claude", "billing": "both"})) > 1
 
     current = {"agent": "claude", "billing": "current"}

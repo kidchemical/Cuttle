@@ -55,6 +55,7 @@ const ctl = B.create({
   out.patchEmpty = S.patchFrom({prefer: 'x', budget: ''});
   out.noKey = S.statusLine({has_key: false});
   out.spent = S.statusLine({has_key: true, month_usd: 1.5, monthly_budget_usd: 200});
+  out.uncapped = S.statusLine({has_key: true, month_usd: 202, credit_signal: {status: 'out_of_credit', observed_at: 100}});
   console.log(JSON.stringify(out));
 })();
 """
@@ -95,6 +96,8 @@ def test_settings_helpers(result):
     assert result["patchEmpty"] == {"prefer": "subscription", "fallback_enabled": False, "monthly_budget_usd": None}
     assert "Settings → Providers" in result["noKey"]
     assert result["spent"].startswith("$1.50 of $200")
+    assert 'spent by Cuttle this month' in result["uncapped"] and 'out of credit' in result["uncapped"]
+    assert ' of $' not in result["uncapped"]
 
 
 def test_page_wiring():

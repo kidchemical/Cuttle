@@ -185,9 +185,9 @@ def test_bare_use_token_pins_the_chat_without_a_turn(cfg, monkeypatch, tmp_path)
 def test_credit_status_names_the_idle_fallback(cfg):
     settings, _ = cfg
     settings["agent_billing_fallback"]["claude"]["enabled"] = True
-    assert fb.credit_status() == "fallback ready"
+    assert fb.credit_status() == "fallback configured"
     settings["agent_billing_fallback"]["claude"]["prefer"] = "api"
-    assert fb.credit_status() == "API first"
+    assert fb.credit_status() == "API first configured"
     assert fb.merge_claude_usage({"windows": []})["billing"]["prefer"] == "api"
 
 

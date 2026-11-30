@@ -547,12 +547,16 @@ class Adapter:
                 if steerable and chat_session_id and background_wait_cap is None
                 and detach_enabled("claude") else None
             )
-            return await tool.execute_prompt(
+            result = await tool.execute_prompt(
                 text, cwd=cwd, resume=rid, status_queue=status_queue,
                 chat_session_id=chat_session_id, timeout=timeout, cancel_event=cancel_event,
                 steerable=steerable, background=background, extra_env=extra_env,
                 background_wait_cap=background_wait_cap,
             )
+            if extra_env and extra_env.get("ANTHROPIC_API_KEY"):
+                from api.agent_harness.agents.claude import api_fallback
+                api_fallback.observe_api_result(result)
+            return result
 
         from api.agent_harness.agents.claude import api_fallback as _billing
 
