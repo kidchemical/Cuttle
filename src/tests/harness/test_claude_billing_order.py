@@ -69,6 +69,7 @@ def test_save_settings_validates_and_merges(cfg):
     assert view["prefer"] == "api" and view["fallback_enabled"] and view["monthly_budget_usd"] == 50
     assert settings["agent_billing_fallback"]["claude"] == {"enabled": True, "monthly_budget_usd": 50.0, "prefer": "api"}
     assert fb.save_settings({"monthly_budget_usd": ""})["monthly_budget_usd"] is None
+    assert view["budget_stops"] and fb.save_settings({"budget_stops": False})["budget_stops"] is False
     for bad in ({"prefer": "cash"}, {"monthly_budget_usd": "lots"}, {"monthly_budget_usd": -1}):
         with pytest.raises(ValueError):
             fb.save_settings(bad)

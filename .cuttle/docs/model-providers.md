@@ -90,9 +90,12 @@ Flask restart; then refresh the Settings page.
 ## CLI subscription login and task controls
 
 Settings → Agents → Billing preserves the user's Claude subscription-first or
-API-first choice and optional automatic fallback. The optional monthly cap is
-blank by default; it limits only Cuttle's recorded Claude Code API spend. The
-spend ledger is not the Console credit balance or organization-wide spending.
+API-first choice and optional automatic fallback. The optional monthly budget
+is what the Claude meter counts down from ("$X left of $B", or "over the
+budget"), since Anthropic has no API for the prepaid balance. "Stop at budget"
+(`budget_stops`, default on) also stops API-billed turns once it is spent; off,
+the budget only drives the meter. Both count only Cuttle's recorded Claude Code
+API spend, not the Console credit balance or organization-wide spending.
 The credit status is the last observed API success or low-credit error, with a
 timestamp; use the linked Claude Console billing page for the actual balance.
 

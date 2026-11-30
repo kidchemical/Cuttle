@@ -92,8 +92,8 @@ def test_pick_on_an_existing_chat_posts_the_pin(result):
 
 
 def test_settings_helpers(result):
-    assert result["patch"] == {"prefer": "api", "fallback_enabled": True, "monthly_budget_usd": 75}
-    assert result["patchEmpty"] == {"prefer": "subscription", "fallback_enabled": False, "monthly_budget_usd": None}
+    assert result["patch"] == {"prefer": "api", "fallback_enabled": True, "monthly_budget_usd": 75, "budget_stops": False}
+    assert result["patchEmpty"] == {"prefer": "subscription", "fallback_enabled": False, "monthly_budget_usd": None, "budget_stops": False}
     assert "Settings → Providers" in result["noKey"]
     assert result["spent"].startswith("$1.50 of $200")
     assert 'spent by Cuttle this month' in result["uncapped"] and 'out of credit' in result["uncapped"]

@@ -6,12 +6,14 @@ adapter reruns the turn once with the Providers-page ``ANTHROPIC_API_KEY`` in
 the CLI's environment — `claude -p` bills an API key over the claude.ai login —
 and keeps using the key for that model family (a weekly Fable cap leaves Opus
 on the subscription) until the reset the error named. API-billed turns are
-recorded in a small spend ledger in the Cuttle home; a monthly budget stops the
-fallback once it is spent.
+recorded in a small spend ledger in the Cuttle home. A monthly budget is what
+the meter counts down from (Anthropic has no API for the prepaid balance);
+``budget_stops`` (default true) also stops API-billed turns once it is spent.
 
 Settings (``settings.json``)::
 
-    "agent_billing_fallback": {"claude": {"enabled": true, "monthly_budget_usd": 200}}
+    "agent_billing_fallback": {"claude": {"enabled": true, "monthly_budget_usd": 200,
+                                          "budget_stops": false}}
 
 Off by default (it spends money). Kill switch: ``CUTTLE_CLAUDE_API_FALLBACK=0``
 (also blocks API-first turns).
@@ -196,7 +198,7 @@ def footer(cost: Optional[float], month_usd: float, budget: Optional[float], unt
     parts = ["Billed to Claude API credit"]
     if cost is not None:
         parts[0] += f": {usd(cost)}"
-    tail = usd(month_usd) + (f" of ${budget:,.0f} cap" if budget else "") + " spent by Cuttle this month"
+    tail = usd(month_usd) + (f" of ${budget:,.0f} budget" if budget else "") + " spent by Cuttle this month"
     parts.append(tail)
     if until:
         parts.append("subscription resets " + datetime.fromtimestamp(until).strftime("%a %H:%M"))
@@ -279,6 +281,7 @@ def settings_view() -> Dict[str, Any]:
         "prefer": default_billing(),
         "fallback_enabled": bool(cfg.get("enabled")),
         "monthly_budget_usd": budget_usd(),
+        "budget_stops": budget_stops(),
         "has_key": bool(api_key()),
         "killed": killed(),
         "month_usd": month_spend()["usd"],
@@ -303,6 +306,8 @@ def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
         cfg["prefer"] = prefer
     if "fallback_enabled" in patch:
         cfg["enabled"] = bool(patch["fallback_enabled"])
+    if "budget_stops" in patch:
+        cfg["budget_stops"] = bool(patch["budget_stops"])
     if "monthly_budget_usd" in patch:
         raw = patch["monthly_budget_usd"]
         if raw in (None, ""):
@@ -326,6 +331,11 @@ def budget_usd() -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return v if v > 0 else None
+
+
+def budget_stops() -> bool:
+    """Whether a spent budget stops API-billed turns (else it only drives the meter)."""
+    return bool(settings().get("budget_stops", True))
 
 
 def api_key() -> str:
@@ -450,8 +460,9 @@ def month_spend(now: Optional[float] = None) -> Dict[str, float]:
 
 
 def over_budget(now: Optional[float] = None) -> bool:
+    """The budget is spent *and* set to stop API-billed turns."""
     cap = budget_usd()
-    return bool(cap and month_spend(now)["usd"] >= cap)
+    return bool(cap and budget_stops() and month_spend(now)["usd"] >= cap)
 
 
 def available() -> str:
@@ -490,6 +501,14 @@ def credit_status(now: Optional[float] = None) -> str:
     return "fallback configured"
 
 
+def _budget_text(spent: float, cap: Optional[float]) -> str:
+    if not cap:
+        return usd(spent) + " spent by Cuttle this month"
+    if spent > cap:
+        return f"{usd(spent - cap)} over the ${cap:,.0f} budget"
+    return f"{usd(cap - spent)} left of ${cap:,.0f}"
+
+
 def merge_claude_usage(snap: Dict[str, Any], now: Optional[float] = None) -> Dict[str, Any]:
     """The Claude Code usage snapshot plus an ``api_credit`` window.
 
@@ -509,11 +528,11 @@ def merge_claude_usage(snap: Dict[str, Any], now: Optional[float] = None) -> Dic
         "id": "api_credit", "label": "Cuttle API spend",
         "used_percent": round(used_pct, 2) if cap else None, "remaining_percent": round(100.0 - used_pct, 2) if cap else None,
         "reset_at": int(next_month_epoch(now)),
-        "value_text": (usd(max(0.0, cap - spent["usd"])) + " cap left") if cap else (usd(spent["usd"]) + " spent by Cuttle this month"),
+        "value_text": _budget_text(spent["usd"], cap),
     }
     out["windows"] = [w for w in out.get("windows") or [] if isinstance(w, dict) and w.get("id") != "api_credit"] + [window]
     extras = dict(out.get("extras") or {})
-    extras["api_credit"] = (f"{usd(spent['usd'])}" + (f" of ${cap:,.0f} cap" if cap else "")
+    extras["api_credit"] = (f"{usd(spent['usd'])}" + (f" of ${cap:,.0f} budget" if cap else "")
                             + f" spent by Cuttle this month ({spent['turns']} turns) · credit: {signal_text} (last observed {observed}) · {credit_status(now)}")
     extras["claude_billing_url"] = "https://platform.claude.com/settings/billing"
     extras["claude_credit_status"] = f"Credit status: {signal_text} (last observed {observed})"

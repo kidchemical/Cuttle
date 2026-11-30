@@ -71,9 +71,11 @@ two-letter tag and the bar only; the title bar pill ignores it),
 
 Claude's API row is the cost of API-billed Claude Code turns recorded by this
 Cuttle installation in the local calendar month, not the organization's credit
-balance or total Anthropic spend. With no optional cap it shows dollars spent
-without a percentage bar. With a cap it shows the remaining Cuttle cap, not
-remaining prepaid credit. The detail panel links to the Claude Console billing
+balance or total Anthropic spend. With no monthly budget it shows dollars spent
+without a percentage bar. With one (Settings → Agents → Billing) it shows a bar
+and "$X left of $B" (or "over the budget"); the budget is whatever the user
+configures, e.g. their Console balance, and only stops API turns when "Stop at
+budget" is on. The detail panel links to the Claude Console billing
 page for the actual balance and shows the last observed API credit signal:
 unknown until an API turn succeeds or reports a low credit balance, then OK or
 out of credit with a timestamp. This is a past observation, not a live balance;

@@ -80,11 +80,19 @@ def test_budget_and_api_credit_row(cfg):
     fb.record_spend(0, chat_session_id="1", model="opus")  # nothing billed: not a row
     snap = fb.merge_claude_usage(_sub())
     row = snap["windows"][-1]
-    assert row["id"] == "api_credit" and row["used_percent"] == 75.0 and row["value_text"] == "$50.00 cap left"
-    assert "$150.00 of $200 cap spent by Cuttle this month (1 turns)" in snap["extras"]["api_credit"]
+    assert row["id"] == "api_credit" and row["used_percent"] == 75.0 and row["value_text"] == "$50.00 left of $200"
+    assert "$150.00 of $200 budget spent by Cuttle this month (1 turns)" in snap["extras"]["api_credit"]
     assert "primary_window" not in snap and not snap["blocked"]
     fb.record_spend(60.0, chat_session_id="2", model="opus")
     assert fb.available() == "over_budget"
+
+
+def test_budget_without_stop_only_drives_the_meter(cfg):
+    cfg["agent_billing_fallback"]["claude"]["budget_stops"] = False
+    fb.record_spend(210.0, chat_session_id="1", model="opus")
+    assert fb.available() == "" and fb.api_ready() == ""
+    row = fb.merge_claude_usage(_sub())["windows"][-1]
+    assert row["remaining_percent"] == 0.0 and row["value_text"] == "$10.00 over the $200 budget"
 
 
 def test_uncapped_spend_and_observed_credit_state(cfg, monkeypatch, tmp_path):
