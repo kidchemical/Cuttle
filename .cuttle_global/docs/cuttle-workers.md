@@ -252,7 +252,8 @@ them) goes through a **run**, not a hand-written runner, poll loop or `watch-uni
 2. `PYTHONPATH=src .venv/bin/python -m api.device_workers.cli run-plan --spec run.json` → paste its `card`
    verbatim (one tile per machine: status, RAM/VRAM, time to finish there; folded details) and end the turn.
    Never submit without the user's pick.
-3. The pick runs `workers.run`; its result carries the watch `card` — post it. The host refreshes the card from
+3. The pick runs `workers.run` and resumes you with `[action-result]` (a sentence + `run_id`). Post the
+   run's live card: `run-status --run-id <id>` prints it under `card`; paste it verbatim. The host refreshes the card from
    heartbeats and resumes the chat **once** when every job has ended. Do not poll, sleep or re-check.
 4. If nothing can place the run for `ask_after_s` (default 10 min), the chat is resumed with a form Cuttle
    built (move to a worker that fits, keep waiting, cancel): post it exactly as given and end the turn; its

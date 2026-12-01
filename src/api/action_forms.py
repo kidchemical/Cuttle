@@ -2085,9 +2085,12 @@ def _toast_text(response: Any, fallback: str) -> str:
     return fallback
 
 
+_BUBBLE_HIDDEN_KEYS = {"card", "toast", "status_url"}
+
+
 def _answer_text(label: str, responses: List[Any], limit: int = 2000) -> str:
-    """The resumed agent's ``[action-result]`` message. JSON goes in a fenced block so
-    the chat bubble shows code, not markdown-mangled escapes; the agent still reads it."""
+    """The resumed agent's ``[action-result]`` message: the result's own sentence, then its
+    remaining fields as one line of fenced JSON (the agent reads it; the bubble stays short)."""
     head = f"[action-result] {label}"
     parts = []
     for response in responses:
@@ -2096,7 +2099,10 @@ def _answer_text(label: str, responses: List[Any], limit: int = 2000) -> str:
             parts.append(str(response or ""))
             continue
         summary = _toast_text(response, "")
-        body = json.dumps(data, ensure_ascii=False, indent=2)
+        # The sentence already says what happened; a follow-up card (``card``) is posted by
+        # the agent from its own verb (run-status), never shown here as escaped markup.
+        rest = {k: v for k, v in data.items() if k not in _BUBBLE_HIDDEN_KEYS}
+        body = json.dumps(rest, ensure_ascii=False)
         room = max(0, limit - len(head) - len(summary) - 16)
         parts.append((summary + "\n" if summary else "") + "```json\n" + body[:room] + "\n```")
     return (head + "\n" + "\n".join(parts))[:limit] if parts else head

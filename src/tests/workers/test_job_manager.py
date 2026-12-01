@@ -1186,3 +1186,11 @@ def test_a_start_recipe_lets_a_worker_without_the_service_take_the_job():
     assert why == "" and res["service"] == "comfyui"
     # Other job types are untouched.
     assert admission.with_service("ping", {}, {"resources": {"ram_mb": 1}}) == {"resources": {"ram_mb": 1}}
+
+
+def test_run_status_hands_the_agent_the_runs_live_card(worker_db):
+    from api.device_workers import runs
+
+    _register(worker_db)
+    run_id, sub = _submitted(worker_db, SPEC)
+    assert runs.watch_card(run_id) == sub["card"]

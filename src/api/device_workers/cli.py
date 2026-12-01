@@ -407,6 +407,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         run_id = str(args.run_id or env("run_id") or "").strip()
         status = read_status(run_id) if run_id else None
         result = {"success": status is not None, "status": status, **({} if status else {"error": "no such run"})}
+        if status is not None:
+            from api.device_workers.runs import watch_card
+
+            result["card"] = watch_card(run_id)
     elif args.cmd == "drain-check":
         from api.device_workers.store import get_store
 

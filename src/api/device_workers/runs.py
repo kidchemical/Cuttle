@@ -382,6 +382,21 @@ def decide(run_id: str, *, choice: str) -> Dict[str, Any]:
     return {**out, "run_id": run_id}
 
 
+def _resume_message(run_id: str, stored: Dict[str, Any]) -> str:
+    return stored.get("resume_message") or (
+        f"Mesh run {run_id} ({stored['title']}) has finished. Read its watch status for per-job "
+        "results, errors and output files, then continue. Do not resubmit jobs that succeeded.")
+
+
+def watch_card(run_id: str) -> str:
+    """The live card of a submitted run, for the agent to post (``run-status`` prints it)."""
+    from api.job_watch import unit_watch_card
+
+    stored = _load(run_id) or {"title": run_id}
+    return unit_watch_card(run_id, title=f"Mesh run — {stored['title']}",
+                           resume_message=_resume_message(run_id, stored))
+
+
 def submit(run_id: str, *, spec_sha256: str, target: str = "") -> Dict[str, Any]:
     """Queue an approved run and register its watch; refuses a changed spec."""
     from api.job_watch import register_unit_watch
@@ -403,9 +418,7 @@ def submit(run_id: str, *, spec_sha256: str, target: str = "") -> Dict[str, Any]
             requirements=job["requirements"], target_worker_id=(target or "").strip() or None,
             submitted_by=f"run:{run_id}", priority=job["priority"])
         ids.append(created["id"])
-    resume = stored.get("resume_message") or (
-        f"Mesh run {run_id} ({stored['title']}) has finished. Read its watch status for per-job "
-        "results, errors and output files, then continue. Do not resubmit jobs that succeeded.")
+    resume = _resume_message(run_id, stored)
     watch = register_unit_watch(mesh_jobs=ids, chat_session_id=stored["chat_session_id"], job_id=run_id,
                                 title=f"Mesh run — {stored['title']}", resume_message=resume)
     stored.update({"submitted": time.time(), "job_ids": ids, "target": target})
