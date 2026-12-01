@@ -148,7 +148,8 @@ def test_model_view_rows_and_payload():
     assert pb["playbookName"] == "Strict" and pb["every"] == 600 and pb["agent"] == "codex"
     assert pb["forbidden"] == ["main"] and pb["worker"] == "cursor auto" and pb["instructions"] == "Be strict"
     assert {k: v["on"] for k, v in pb["checkpoints"].items()} == {
-        "milestone": False, "tests": True, "repeat_failures": False, "watched_paths": False}
+        "milestone": False, "tests": True, "repeat_failures": False, "watched_paths": False,
+        "job_finished": False, "log_stalled": False, "gpu_overlap": False}
     assert pb["checkpoints"]["tests"]["do"] == "supervisor:rev" and pb["checkpoints"]["tests"]["when"] == "fail"
     assert r["pauseBodies"] == [{"hours": 1}, {"hours": 4}, {"indefinite": True}, {"hours": 1}]
     assert r["tomorrow"]["until"] > 1_800_000_000
@@ -402,10 +403,10 @@ def test_menu_opens_dialog_and_posts_supervise(browser, static_server):
         form.locator(".chat-supervision-task-search").fill("")
         expect(rows.locator("visible=true")).to_have_count(3)
         expect(form.locator(".chat-supervision-task-more")).to_have_text("2 more (1 followed) · search to find them")
-        # System care: leftover-process cleanup on by default, memory watch opt-in.
+        # System care: leftover-process cleanup and Watch the machine on by default.
         expect(form.locator("[name=sys_processes]")).to_be_checked()
-        expect(form.locator("[name=sys_memory]")).not_to_be_checked()
-        form.locator("[name=sys_memory]").check()
+        expect(form.locator("[name=sys_memory]")).to_be_checked()
+        form.locator("[name=sys_processes]").uncheck()
         # Focus sits under Advanced, read-only until the pencil.
         form.locator('.chat-supervision-advanced summary').click()
         focus = form.locator("[name=instructions]")
@@ -424,9 +425,11 @@ def test_menu_opens_dialog_and_posts_supervise(browser, static_server):
         assert body["forbidden_branches"] == ["main", "feature"] and body["required_branch"] == "dev/x"
         assert body["task_ids"] == ["t0", "t4"] and body["instructions"] == "Animation first."
         assert body["involve_user"] == "blocked" and body["nudge"] == "agent"
-        assert body["system"] == {"processes": True, "memory": True, "display": False}
-        # New schedules wake on milestones and repeated failures by default.
-        assert body["checkpoints"] == {"milestone": {"do": ["wake"]}, "repeat_failures": {"do": ["wake"], "n": 3}}
+        assert body["system"] == {"processes": False, "memory": True, "display": False}
+        # New schedules wake on milestones, repeated failures and the machine triggers by default.
+        assert body["checkpoints"] == {"milestone": {"do": ["wake"]}, "repeat_failures": {"do": ["wake"], "n": 3},
+                                       "job_finished": {"do": ["wake"]}, "log_stalled": {"do": ["wake"], "minutes": 20},
+                                       "gpu_overlap": {"do": ["wake"]}}
         assert not errors
     finally:
         page.close()
@@ -447,12 +450,16 @@ def test_dialog_checkpoint_rows_post_their_settings(browser, static_server):
         watched.click()
         form.locator("[name=cp_regex_watched_paths]").fill("^api/")
         form.locator("[name=cp_on_milestone]").click()  # off
+        form.locator("[name=cp_on_job_finished]").click()  # off
+        form.locator("[name=cp_on_gpu_overlap]").click()  # off
+        form.locator("[name=cp_min_log_stalled]").fill("45")
         page.screenshot(path=os.environ.get("SUPERVISION_DIALOG_SHOT", "/tmp/supervision_dialog.png"))
         form.locator("[type=submit]").click()
         expect(form).to_have_count(0)
         body = world.posts[-1][1]
         assert body["checkpoints"] == {"repeat_failures": {"do": ["wake"], "n": 3},
-                                       "watched_paths": {"do": ["stop", "wake"], "regex": "^api/"}}
+                                       "watched_paths": {"do": ["stop", "wake"], "regex": "^api/"},
+                                       "log_stalled": {"do": ["wake"], "minutes": 45}}
         assert not errors
     finally:
         page.close()

@@ -23,7 +23,7 @@ def _tree(state="processes", chat="2", pid=4242):
 
 
 def test_setting_parses_names_dicts_and_defaults():
-    assert brief.system(None) == {"processes": True, "memory": False, "display": False}
+    assert brief.system(None) == {"processes": True, "memory": True, "display": False}
     assert brief.system("processes,memory") == {"processes": True, "memory": True, "display": False}
     assert brief.system("none") == {"processes": False, "memory": False, "display": False}
     assert brief.system({"memory": True}) == {"processes": False, "memory": True, "display": False}
@@ -85,7 +85,7 @@ def test_working_target_keeps_its_processes_and_off_reads_nothing(chats, monkeyp
     db, owner, sup, target, _foreign = chats
     monkeypatch.setattr(system_care, "_work_tree", lambda: pytest.fail("read with System care off"))
     monkeypatch.setattr(system_care, "_memory", lambda: pytest.fail("read with System care off"))
-    off = _schedule(chats, system="none")
+    off = _schedule(chats, system="none", checkpoints={})  # no machine wakes either
     text = _new(_tick(chats, off, _snap("idle"), monkeypatch))["payload"]["text"]
     assert "System care: off" in text and "Leftover processes" not in text
 
@@ -122,11 +122,11 @@ def test_low_memory_wakes_the_supervisor_of_a_working_chat(chats, monkeypatch):
 def test_edit_changes_system_care_and_the_view_reports_it(chats):
     db, owner, sup, target, _foreign = chats
     sched = _schedule(chats)
-    assert service.update_supervision(sched["id"], owner, {"system": {"processes": True, "memory": False}},
+    assert service.update_supervision(sched["id"], owner, {"system": {"processes": True, "memory": True}},
                                       db=db)["updated"] == []  # the default is not an edit
-    out = service.update_supervision(sched["id"], owner, {"system": "processes,memory"}, db=db)
+    out = service.update_supervision(sched["id"], owner, {"system": "processes"}, db=db)
     assert out["updated"] == ["system"]
-    assert service._schedule_view(store.find(sched["id"]))["system"] == {"processes": True, "memory": True, "display": False}
+    assert service._schedule_view(store.find(sched["id"]))["system"] == {"processes": True, "memory": False, "display": False}
     with pytest.raises(ValueError):
         service.update_supervision(sched["id"], owner, {"system": "disk"}, db=db)
 

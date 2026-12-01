@@ -628,7 +628,7 @@ def test_playbook_checkpoints_reach_a_schedule_that_never_stored_any(tmp_path, o
     adding checkpoints to the playbook applies them instead of reading as 'kept'."""
     from api.chat_ops import store as ops_store
 
-    db, owner, sup, op, pb = _supervised(tmp_path, monkeypatch)
+    db, owner, sup, op, pb = _supervised(tmp_path, monkeypatch, checkpoints={})
     bare = service.save_playbook(owner, {**pb, "supervisor": {**pb["supervisor"], "checkpoints": {}}}, db=db)
     assert "checkpoints" not in ops_store.find(op["id"])["payload"]
     points = {"milestone": {"do": ["wake"]}, "repeat_failures": {"n": 3, "do": ["wake"]}}

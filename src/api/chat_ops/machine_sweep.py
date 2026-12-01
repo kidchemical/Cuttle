@@ -39,6 +39,8 @@ DISK_LOW_PERCENT = 5
 JOB_FINISHED_GRACE_SEC = 90
 DEFAULT_STALL_MIN = 20
 _UNITY = ('unity', 'unity.exe')
+# GPU apps no agent started are listed only from this size up.
+_FOREIGN_GPU_MIN_MB = 500
 _MAX_ROWS = 12
 
 
@@ -119,6 +121,8 @@ def heavy(tree: Mapping[str, Any], gpu_apps: Iterable[Mapping[str, Any]], chats:
     for app in gpu_apps or ():
         pid = int(app.get('pid') or 0)
         owner, root = owner_of.get(pid, ({}, pid))
+        if not owner and int(app.get('used_mb') or 0) < _FOREIGN_GPU_MIN_MB:
+            continue  # a browser's or desktop's small GPU process is not a job
         key = (str(owner.get('chat_session_id') or ''), root)
         row = rows.setdefault(key, {'handle': owner.get('handle') or '', 'pid': pid, 'root': root,
                                     'name': app.get('name') or '', 'kind': 'gpu', 'used_mb': 0,
@@ -300,8 +304,10 @@ def _nvidia_apps() -> Tuple[bool, List[Dict[str, Any]]]:
     for line in capabilities._nvidia_smi('--query-compute-apps=pid,process_name,used_memory').splitlines():
         cells = [c.strip() for c in line.split(',')]
         if len(cells) >= 3:
+            # process_name is a whole command line (commas included): keep the program name.
+            name = os.path.basename(','.join(cells[1:-1]).split(' ')[0])[:60]
             try:
-                out.append({'pid': int(cells[0]), 'name': os.path.basename(cells[1]), 'used_mb': int(float(cells[2]))})
+                out.append({'pid': int(cells[0]), 'name': name, 'used_mb': int(float(cells[-1]))})
             except ValueError:
                 continue
     return True, out
@@ -374,8 +380,8 @@ def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, A
         return out
     try:
         if tree is None:
-            from api.jobs.work_tree import work_tree
-            tree = work_tree()
+            from api.chat_ops import system_care
+            tree = system_care._work_tree()
     except Exception:
         tree = {}
     points = cfg.get('checkpoints') or {}

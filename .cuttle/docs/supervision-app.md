@@ -10,13 +10,16 @@ settings are still edited from its chat (the **Supervising** badge, or
 - **Running now**: every supervision of the signed-in user still in force,
   paused ones included: the supervised chat, its supervisor and agent, what the
   chat was doing at the last check, the next check, the System care it has on
-  and anything that needs attention (rule violations, display off, memory low).
+  and anything that needs attention (rule violations, display off, memory or disk low).
   **Open chat** / **Open supervisor**, **Pause…** (asks for how long) /
   **Resume now**, **Stop**. The list refreshes every 8 s while visible. A line
   above it says when the host is keeping the display awake, or why it cannot.
 - **Defaults for new supervisions**: check interval, supervisor agent, when to
-  involve the user, how an idle chat is nudged, System care (processes, memory,
-  display) and the forgotten-pause alert. Install-wide (`settings.json` →
+  involve the user, how an idle chat is nudged, System care (leftover processes,
+  Watch the machine, display; the first two on out of the box) and the
+  forgotten-pause alert. Wake triggers (checkpoints) are not an app default: new
+  schedules start from `checkpoints.DEFAULT_CHECKPOINTS` (mirrored in the dialog's
+  `CHECKPOINT_PRESETS`). Install-wide (`settings.json` →
   `supervision_defaults`, plus the existing `supervision_paused_alert_hours`),
   so only the owner saves them.
 
