@@ -529,9 +529,11 @@ def supervise(target, actor=None, *, every=None, instructions='', required_branc
     if on_violation:
         from api.chat_ops.worker import parse_on_violation
         payload['on_violation'] = parse_on_violation(on_violation)
-    if checkpoints:
-        from api.chat_ops.checkpoints import parse_checkpoints
-        payload['checkpoints'] = parse_checkpoints(checkpoints)
+    from api.chat_ops.checkpoints import DEFAULT_CHECKPOINTS, parse_checkpoints
+    # Not given (None): the default wakes; an explicit {} means none.
+    picked = parse_checkpoints(DEFAULT_CHECKPOINTS if checkpoints is None else checkpoints)
+    if picked:
+        payload['checkpoints'] = picked
     if forbidden_branches:
         from api.chat_ops.rules import branch_tips
         # Baseline for "a commit landed on a forbidden branch", from any checkout of the repo.
@@ -602,7 +604,7 @@ _FIELD_LABELS = {'every': 'check-in interval', 'agent': 'check-in agent', 'instr
                  'required_branch': 'required branch', 'required_path': 'required checkout',
                  'forbidden_branches': 'forbidden branches', 'model_tiers': 'model guidance',
                  'model': 'check-in model', 'effort': 'check-in effort', 'task_ids': 'Tasks lists',
-                 'checkpoints': 'wake checkpoints', 'system': 'system care (processes, memory, display)'}
+                 'checkpoints': 'wake checkpoints', 'system': 'system care (leftover processes, machine watch, display)'}
 
 
 def _schedule_fields(cfg, project_path):

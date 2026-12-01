@@ -312,7 +312,9 @@
                 : c.id === 'repeat_failures'
                     ? `<input data-cp-n type="number" min="2" max="20" value="${M.esc(f.n)}" aria-label="Times in a row">`
                     : c.id === 'watched_paths'
-                        ? `<input data-cp-regex value="${M.esc(f.regex || '')}" placeholder="^(api|schema)/ or \\.sql$" aria-label="Path pattern" spellcheck="false">` : '';
+                        ? `<input data-cp-regex value="${M.esc(f.regex || '')}" placeholder="^(api|schema)/ or \\.sql$" aria-label="Path pattern" spellcheck="false">`
+                        : c.id === 'log_stalled'
+                            ? `<input data-cp-min type="number" min="5" max="240" value="${M.esc(f.minutes)}" aria-label="Minutes without progress">` : '';
             return `<div class="orch-checkpoint" data-cp="${c.id}"><label class="orch-checkpoint-head"><input type="checkbox" role="switch" data-cp-on${f.on ? ' checked' : ''}> ${M.esc(c.label)}</label>
                 <div class="orch-checkpoint-opts"${f.on ? '' : ' hidden'}>${param}<select data-cp-do aria-label="What happens">${opts(f.do)}</select></div></div>`;
         }).join('');
@@ -324,7 +326,8 @@
             const q = (sel) => row.querySelector(sel);
             fields[row.dataset.cp] = { on: q('[data-cp-on]').checked, do: q('[data-cp-do]').value,
                 when: q('[data-cp-when]') && q('[data-cp-when]').value, n: q('[data-cp-n]') && q('[data-cp-n]').value,
-                regex: q('[data-cp-regex]') && q('[data-cp-regex]').value };
+                regex: q('[data-cp-regex]') && q('[data-cp-regex]').value,
+                minutes: q('[data-cp-min]') && q('[data-cp-min]').value };
             q('.orch-checkpoint-opts').hidden = !fields[row.dataset.cp].on;
         });
         const out = SM.checkpointsBody(fields);

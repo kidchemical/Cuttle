@@ -7,9 +7,13 @@ turned on and hands the worker one picture:
   although their turns ended (``api.jobs.work_tree`` owners in state
   ``processes``), plus old detached roots separate from a known watched PID.
   A root the supervisor has not been told about wakes it once for review.
-* ``memory``: machine memory (psutil) and the kernel's OOM-kill counter
-  (``/proc/vmstat``, Linux). Low memory wakes the supervisor once per episode,
-  a new OOM kill every time, a working target included.
+* ``memory`` ("Watch the machine"): machine memory (psutil) and the kernel's
+  OOM-kill counter (``/proc/vmstat``, Linux). Low memory wakes the supervisor
+  once per episode, a new OOM kill every time, a working target included. The
+  rest of the machine (jobs, logs, GPU, disk, timers, mesh) is
+  ``api.chat_ops.machine_sweep``; its picture rides along under ``machine``,
+  and the wake triggers it measures (``log_stalled``, ``gpu_overlap``,
+  ``job_finished``) come back as ``hits`` for the worker to fire.
 * ``display``: owned by ``api.chat_ops.display_care`` (keeps the display awake,
   reports it off); its picture rides along under ``display``.
 
@@ -156,7 +160,8 @@ def section(picture: Optional[Mapping[str, Any]], *, now: Optional[float] = None
                      f'({_END}; `python -m api.chat_cli status CH-…` says whether a chat is working). Never end '
                      "a working chat's processes to make room, and do not change machine memory settings "
                      '(swap, sysctl, OOM policy): tell the user what is using the memory instead.')
-    from api.chat_ops import display_care
+    from api.chat_ops import display_care, machine_sweep
+    lines += machine_sweep.section(picture.get('machine'), now=now)
     lines += display_care.section(picture.get('display'))
     return lines
 
@@ -192,10 +197,11 @@ def _memory() -> Optional[Dict[str, Any]]:
 
 
 def read(cfg: Mapping[str, Any], sid: Any, state: str, previous: Mapping[str, Any], *,
-         children: Iterable[Any] = ()) -> Dict[str, Any]:
-    """One check's picture: ``{leftover, memory, memory_state, consumers, display,
-    alert, tracking, seen}``. ``children``: the target's sub-agent chat ids. ``tracking``
-    goes into the schedule result; ``alert`` wakes the supervisor."""
+         children: Iterable[Any] = (), checkout: str = '') -> Dict[str, Any]:
+    """One check's picture: ``{leftover, memory, memory_state, consumers, machine, hits,
+    display, alert, tracking, seen}``. ``children``: the target's sub-agent chat ids.
+    ``tracking`` goes into the schedule result; ``alert`` wakes the supervisor; ``hits``
+    are checkpoint firings (``[(cid, lines)]``)."""
     on = brief.system(cfg.get('system'))
     out: Dict[str, Any] = {'leftover': [], 'measured': False, 'alert': False, 'tracking': {}, 'seen': {}}
     tree = None
@@ -228,6 +234,14 @@ def read(cfg: Mapping[str, Any], sid: Any, state: str, previous: Mapping[str, An
             except Exception:
                 out['consumers'] = []
         out['alert'] = out['alert'] or out['memory_state']['alert']
+    from api.chat_ops import machine_sweep
+    sweep = machine_sweep.read(cfg, [sid, *children], tree, previous, checkout=checkout,
+                               memory=out.get('memory'))
+    out['machine'], out['hits'] = sweep['machine'], sweep['hits']
+    out['tracking'].update(sweep['tracking'])
+    if sweep['alert']:
+        out['seen']['disk_low'] = True
+    out['alert'] = out['alert'] or sweep['alert']
     from api.chat_ops import display_care
     out['display'] = display_care.read(cfg, state, previous)
     out['tracking'].update(out['display']['tracking'])

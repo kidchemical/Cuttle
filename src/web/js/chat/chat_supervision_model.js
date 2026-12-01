@@ -122,6 +122,9 @@
         if (c.tests) bits.push(c.tests.when === 'fail' ? 'failed test runs' : c.tests.when === 'any' ? 'test runs' : 'passing test runs');
         if (c.repeat_failures) bits.push('repeated failures (' + (c.repeat_failures.n || 3) + '×)');
         if (c.watched_paths) bits.push('watched files');
+        if (c.job_finished) bits.push('finished jobs');
+        if (c.log_stalled) bits.push('quiet output (' + (c.log_stalled.minutes || 20) + ' min)');
+        if (c.gpu_overlap) bits.push('GPU/Editor overlap');
         return bits.join(', ');
     }
 
@@ -293,30 +296,37 @@
 
     /** Dialog prefill from /api/chat-ops/sessions/<id>/defaults. */
     // Event wakes ("checkpoints", api.chat_ops.checkpoints). New schedules start
-    // with milestones + repeated failures on; edits show what the schedule has.
+    // from these presets (server twin: checkpoints.DEFAULT_CHECKPOINTS); edits show
+    // what the schedule has.
     const CHECKPOINTS = [
         { id: 'milestone', label: 'A followed Tasks item or list is completed' },
         { id: 'tests', label: 'A test run finishes' },
         { id: 'repeat_failures', label: 'The same command keeps failing' },
         { id: 'watched_paths', label: 'Watched files change (schemas, API contracts…)' },
+        { id: 'job_finished', label: 'A background job of this chat finishes and the chat stays idle' },
+        { id: 'log_stalled', label: 'A running job’s output stops moving' },
+        { id: 'gpu_overlap', label: 'Two GPU or Unity Editor jobs from agents run at once' },
     ];
     const CHECKPOINT_PRESETS = {
         milestone: { on: true, do: 'wake' },
         tests: { on: false, do: 'wake', when: 'pass' },
         repeat_failures: { on: true, do: 'wake', n: 3 },
         watched_paths: { on: false, do: 'stop,wake', regex: '' },
+        job_finished: { on: true, do: 'wake' },
+        log_stalled: { on: true, do: 'wake', minutes: 20 },
+        gpu_overlap: { on: true, do: 'wake' },
     };
 
     // System care: what the host measures about the machine for the supervisor.
     const SYSTEM_CARE = [
         { id: 'processes', label: 'Clean up leftover processes',
-          hint: 'Lists processes this chat or its sub-agents left running after their turns ended; the supervisor ends the ones nothing needs.' },
-        { id: 'memory', label: 'Watch machine memory',
-          hint: 'Wakes the supervisor when memory runs low or the system kills a process for memory, even mid-turn.' },
+          hint: 'Wakes the supervisor when a process this chat or its sub-agents started outlives its turn, so it can end the ones nothing needs.' },
+        { id: 'memory', label: 'Watch the machine',
+          hint: 'Every check-in brings a machine sweep: memory, disk, GPU and Unity Editors, this chat’s running jobs and whether their logs still move, timers left armed, mesh jobs on other machines. Low memory or disk, or a process killed for memory, wakes the supervisor even mid-turn.' },
         { id: 'display', label: 'Keep the display awake',
           hint: 'Stops the screen from idling off or auto-locking while this chat works, and tells the supervisor when it is off anyway. For work that needs a visible window: games, GPU captures, UI tests.' },
     ];
-    const SYSTEM_DEFAULTS = { processes: true, memory: false, display: false };
+    const SYSTEM_DEFAULTS = { processes: true, memory: true, display: false };
 
     function systemFields(stored) {
         const s = stored && typeof stored === 'object' ? stored : null;
@@ -346,6 +356,11 @@
             if (!f || !f.on) return;
             const entry = { do: String(f.do || 'wake').split(',').map((x) => x.trim()).filter(Boolean) };
             if (c.id === 'tests') entry.when = f.when || 'pass';
+            if (c.id === 'log_stalled') {
+                const m = Number(f.minutes);
+                if (!(m >= 5 && m <= 240)) errors.push('Output stops moving: pick 5–240 minutes.');
+                entry.minutes = m;
+            }
             if (c.id === 'repeat_failures') {
                 const n = Number(f.n);
                 if (!(n >= 2 && n <= 20)) errors.push('Repeated failures: pick 2–20 attempts.');

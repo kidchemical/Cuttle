@@ -34,15 +34,17 @@ TEMPLATE_NUDGE_LIMIT = 2
 SYSTEM = {
     'processes': 'the host lists processes the chat (or its sub-agents) left running after their turns '
                  'ended, for you to end the ones nothing still needs',
-    'memory': 'the host watches machine memory and wakes you when it runs low or the kernel kills a '
-              'process for memory',
+    'memory': 'the host watches the machine (memory, disk, GPU and Unity Editors, this chat\'s jobs and '
+              'their logs, armed timers, mesh jobs) and gives you a Machine sweep to act on in each check-in; '
+              'it wakes you when memory or disk runs low or the kernel kills a process for memory',
     'display': 'the host keeps the display awake while the chat works and tells you when it is off or '
                'locked anyway',
 }
-DEFAULT_SYSTEM = {'processes': True, 'memory': False, 'display': False}
+DEFAULT_SYSTEM = {'processes': True, 'memory': True, 'display': False}
 
 CHECKPOINT_LABELS = {'milestone': 'Tasks milestones', 'tests': 'test runs', 'repeat_failures': 'repeated failures',
-                     'watched_paths': 'watched files'}
+                     'watched_paths': 'watched files', 'job_finished': 'a background job finishing while the chat idles',
+                     'log_stalled': "a job's output going quiet", 'gpu_overlap': 'GPU or Unity Editor jobs overlapping'}
 
 FOCUS_MAX = 2000
 
@@ -130,9 +132,7 @@ def settings_lines(cfg: Mapping[str, Any], snap: Mapping[str, Any]) -> List[str]
         lines.append('- Idle with open Tasks items: the host sends the next item itself; you are woken for '
                      'anything else.')
     care = [text for key, text in SYSTEM.items() if system(cfg.get('system'))[key]]
-    lines.append('- System care: ' + ('; '.join(care) + '.' if care else
-                                      'off. Cleaning up processes or machine memory and keeping the '
-                                      'display awake are not part of this job.'))
+    lines.append('- System care: ' + ('; '.join(care) + '.' if care else 'off; not part of this job.'))
     text = str(cfg.get('instructions') or '').strip()  # stored before the Focus cap: never raise here
     if text:
         lines += ['', "**Focus** (the user's notes for this job):", text]
@@ -178,8 +178,8 @@ _LINT = (
      'states an interval: use "Check every" (--every)'),
     (re.compile(r'\b(orphan\w*|leftover|stale|zombie)\s+process|\bOOM\b|\bout of memory\b|\bmemory pressure\b'
                 r'|\bend-process\b|\bwork-tree\b', re.I),
-     'asks for process or memory cleanup: turn on System care (--system processes,memory); the host '
-     'measures both and lists what to end in the check-in'),
+     'asks for process or memory cleanup: turn on System care (--system processes,memory: leftover processes '
+     'and Watch the machine); the host measures both and lists what to end in the check-in'),
     (re.compile(r'\b(display|screen|monitor)s?\b[^.]{0,40}\b(awake|asleep|sleep\w*|blank\w*|turn\w* off)\b'
                 r'|\b(wake|keep)\b[^.]{0,30}\b(display|screen|monitor)s?\b', re.I),
      'asks to keep the display on: turn on System care → display (--system processes,display); the host '
