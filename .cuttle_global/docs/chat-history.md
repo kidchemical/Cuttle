@@ -94,21 +94,24 @@ the host with no supervisor turn (twice without Tasks progress, then the
 supervisor is woken); errors, questions, stalls and violations always wake it.
 `--every`, `--involve`, `--nudge` and `--system` left out start from the user's
 defaults in Apps → Supervision (out of the box: 900 s, `blocked`, `agent`,
-`processes,memory`); pass a flag only when this job needs something else.
-`--system` is **System care**, comma-separated (`none` = off):
-`processes` lists the processes the chat or its sub-agents left running after
-their turns ended (PID, create time, memory) and wakes the supervisor once per new
-one, to end with `python -m api.jobs end-process`; `memory` is **Watch the
-machine** (`api.chat_ops.machine_sweep`): every check-in carries a **Machine
-sweep** telling the supervisor to sweep, with the host's data (memory, disk free on
-the checkout and Cuttle home, GPU compute apps and Unity Editors with their owning
-chat, the chat's and sub-agents' watched jobs with their last progress, finished
-detached jobs, armed `systemd-run` timers, active mesh jobs on other machines), and
-it wakes the supervisor when available memory drops under 10% or disk under 10 GB
-and 5% (once per episode) or the kernel kills a process for memory (every time), a
-working target included. Off: the check-in says nothing about the machine. Windows
-scheduled tasks or jobs started over ssh are not visible to the host; the sweep tells
-the supervisor to check those itself. `display` keeps the display awake (an idle inhibitor, so no
+`processes`); pass a flag only when this job needs something else.
+`--system` is **System care**, comma-separated (`none` = off), each toggle gating
+its own check-in section (`api.chat_ops.machine_sweep`):
+`processes` (**Clean up leftover processes**, job hygiene) lists the processes the
+chat or its sub-agents left running after their turns ended (PID, create time,
+memory) and wakes the supervisor once per new one, to end with
+`python -m api.jobs end-process`; its **Job hygiene sweep** tells the supervisor to
+clean up stuck or runaway jobs, leftover scheduled tasks and chats waiting on work
+that already finished, with the host's data (the chat's and sub-agents' watched jobs
+with their last progress, finished detached jobs, armed `systemd-run` timers, active
+mesh jobs on other machines). Windows scheduled tasks or jobs started over ssh are
+not visible to the host; the sweep tells the supervisor to check those itself.
+`memory` (**Watch machine memory**, machine resources) adds **Machine resources**
+(memory, disk free on the checkout and Cuttle home, GPU compute apps and Unity
+Editors with their VRAM and owning chat) and wakes the supervisor when available
+memory drops under 10% or disk under 10 GB and 5% (once per episode) or the kernel
+kills a process for memory (every time), a working target included. A toggle off:
+the check-in says nothing about its part. `display` keeps the display awake (an idle inhibitor, so no
 blanking or auto-lock) while a live supervision's chat is not finished, and wakes
 the supervisor once per episode when the display is off or locked anyway or no
 inhibitor could be taken; for work that needs a visible window. The host never

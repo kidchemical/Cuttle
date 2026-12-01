@@ -320,13 +320,13 @@
     // System care: what the host measures about the machine for the supervisor.
     const SYSTEM_CARE = [
         { id: 'processes', label: 'Clean up leftover processes',
-          hint: 'Wakes the supervisor when a process this chat or its sub-agents started outlives its turn, so it can end the ones nothing needs.' },
-        { id: 'memory', label: 'Watch the machine',
-          hint: 'Every check-in brings a machine sweep: memory, disk, GPU and Unity Editors, this chat’s running jobs and whether their logs still move, timers left armed, mesh jobs on other machines. Low memory or disk, or a process killed for memory, wakes the supervisor even mid-turn.' },
+          hint: 'Job hygiene: processes this chat or its sub-agents left running, stuck or runaway jobs (a log that stopped moving, a script waiting on itself), timers and scheduled tasks left behind (other machines too), and chats still waiting on work that already finished. The supervisor ends or disables what nothing needs.' },
+        { id: 'memory', label: 'Watch machine memory',
+          hint: 'Machine resources: RAM, VRAM and disk in every check-in. Low memory or disk, or a process killed for memory, wakes the supervisor even mid-turn.' },
         { id: 'display', label: 'Keep the display awake',
           hint: 'Stops the screen from idling off or auto-locking while this chat works, and tells the supervisor when it is off anyway. For work that needs a visible window: games, GPU captures, UI tests.' },
     ];
-    const SYSTEM_DEFAULTS = { processes: true, memory: true, display: false };
+    const SYSTEM_DEFAULTS = { processes: true, memory: false, display: false };
 
     function systemFields(stored) {
         const s = stored && typeof stored === 'object' ? stored : null;

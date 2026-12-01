@@ -1,4 +1,4 @@
-"""Watch the machine (System care ``memory``) and the host-measured wake triggers:
+"""The per-toggle System care sweeps (job hygiene, machine resources) and the host-measured wake triggers:
 job finished while idle, job output gone quiet, GPU/Editor overlap."""
 
 from __future__ import annotations
@@ -52,16 +52,22 @@ def test_quiet_job_heavy_overlap_disk_and_finished_news_are_measured():
     assert [r["chat_session_id"] for r in news] == [2] and mark == NOW - 200  # the fresh one waits out the grace
 
 
-def test_machine_sweep_is_in_the_check_in_only_when_the_watch_is_on(chats, monkeypatch):
+def test_each_sweep_is_in_the_check_in_only_when_its_toggle_is_on(chats, monkeypatch):
     monkeypatch.setattr(ms, "_disks", lambda paths: [{"path": "/w", "total": 2 * 1024 ** 4, "free": 1024 ** 4,
                                                        "low": False}])
-    on = _schedule(chats, system="processes,memory", checkpoints={})
-    text = _tick(chats, on, _snap("idle"), monkeypatch)[0]["payload"]["text"]
-    assert "**Machine sweep**" in text and "Disk `/w`: 1.0 TB free" in text and "a timer or scheduled task" in text
-    off = _schedule(chats, system="processes", checkpoints={})
-    store.cancel(on["id"], chats[2])
-    text = [c for c in _tick(chats, off, _snap("idle"), monkeypatch) if c["payload"]["schedule_id"] == off["id"]]
-    assert "Machine sweep" not in text[0]["payload"]["text"] and "watches the machine" not in text[0]["payload"]["text"]
+    monkeypatch.setattr(ms, "_timers", lambda: [{"unit": "run-bake.timer", "next_ts": 1.0}])
+    texts = {}
+    for system in ("processes", "memory", "none"):
+        sched = _schedule(chats, system=system, checkpoints={})
+        texts[system] = next(c["payload"]["text"] for c in _tick(chats, sched, _snap("idle"), monkeypatch)
+                             if c["payload"]["schedule_id"] == sched["id"])
+        store.cancel(sched["id"], chats[2])
+    hygiene, resources = "**Job hygiene sweep**", "**Machine resources**"
+    assert hygiene in texts["processes"] and "`run-bake.timer`" in texts["processes"]
+    assert resources not in texts["processes"] and "Disk `/w`" not in texts["processes"]
+    assert resources in texts["memory"] and "Disk `/w`: 1.0 TB free" in texts["memory"]
+    assert hygiene not in texts["memory"] and "run-bake" not in texts["memory"]
+    assert hygiene not in texts["none"] and resources not in texts["none"]
 
 
 def test_quiet_output_and_gpu_overlap_wake_the_supervisor_once_each(chats, monkeypatch):
@@ -107,7 +113,7 @@ def test_a_resolved_watch_pulls_the_check_forward_and_defaults_apply(chats):
     db, _o, sup, target, _f = chats
     sched = _schedule(chats)  # no checkpoints given: the defaults
     assert set(sched["payload"]["checkpoints"]) == set(cp.DEFAULT_CHECKPOINTS)
-    assert sched["payload"]["system"] == {"processes": True, "memory": True, "display": False}
+    assert sched["payload"]["system"] == {"processes": True, "memory": False, "display": False}
     assert "checkpoints" not in _schedule(chats, checkpoints={})["payload"]  # {} = none
     assert triggers.on_jobs_finished([target], db=db, now=0) == [sched["id"]]
     assert store.find(sched["id"])["due"] <= ms.JOB_FINISHED_GRACE_SEC + 5

@@ -10,7 +10,7 @@ from tests.chat_ops.test_chat_ops import _ch, _schedule, chats, isolated_home  #
 
 def test_out_of_the_box_defaults_are_the_builtins():
     assert defaults.load() == defaults.BUILTIN == defaults.normalize(None)
-    assert defaults.BUILTIN["system"] == {"processes": True, "memory": True, "display": False}
+    assert defaults.BUILTIN["system"] == {"processes": True, "memory": False, "display": False}
 
 
 def test_save_is_partial_validated_and_feeds_the_paused_alert():

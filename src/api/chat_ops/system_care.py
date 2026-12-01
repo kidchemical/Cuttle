@@ -3,17 +3,20 @@
 The host measures; the supervisor decides. Each check reads what the setting
 turned on and hands the worker one picture:
 
-* ``processes``: OS processes the supervised chat or its sub-agents still own
-  although their turns ended (``api.jobs.work_tree`` owners in state
-  ``processes``), plus old detached roots separate from a known watched PID.
-  A root the supervisor has not been told about wakes it once for review.
-* ``memory`` ("Watch the machine"): machine memory (psutil) and the kernel's
-  OOM-kill counter (``/proc/vmstat``, Linux). Low memory wakes the supervisor
-  once per episode, a new OOM kill every time, a working target included. The
-  rest of the machine (jobs, logs, GPU, disk, timers, mesh) is
-  ``api.chat_ops.machine_sweep``; its picture rides along under ``machine``,
-  and the wake triggers it measures (``log_stalled``, ``gpu_overlap``,
-  ``job_finished``) come back as ``hits`` for the worker to fire.
+* ``processes`` ("Clean up leftover processes", job hygiene): OS processes the
+  supervised chat or its sub-agents still own although their turns ended
+  (``api.jobs.work_tree`` owners in state ``processes``), plus old detached roots
+  separate from a known watched PID. A root the supervisor has not been told
+  about wakes it once for review. The rest of job hygiene (the chat's jobs and
+  their progress, finished jobs, armed timers, mesh jobs) is
+  ``api.chat_ops.machine_sweep``.
+* ``memory`` ("Watch machine memory", machine resources): machine memory
+  (psutil) and the kernel's OOM-kill counter (``/proc/vmstat``, Linux). Low
+  memory wakes the supervisor once per episode, a new OOM kill every time, a
+  working target included. Disk and GPU/VRAM come from ``machine_sweep``.
+  Both sweeps ride along under ``machine``; the wake triggers ``machine_sweep``
+  measures (``log_stalled``, ``gpu_overlap``, ``job_finished``) come back as
+  ``hits`` for the worker to fire.
 * ``display``: owned by ``api.chat_ops.display_care`` (keeps the display awake,
   reports it off); its picture rides along under ``display``.
 

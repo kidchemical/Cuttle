@@ -15,8 +15,9 @@ settings are still edited from its chat (the **Supervising** badge, or
   **Resume now**, **Stop**. The list refreshes every 8 s while visible. A line
   above it says when the host is keeping the display awake, or why it cannot.
 - **Defaults for new supervisions**: check interval, supervisor agent, when to
-  involve the user, how an idle chat is nudged, System care (leftover processes,
-  Watch the machine, display; the first two on out of the box) and the
+  involve the user, how an idle chat is nudged, System care (Clean up leftover
+  processes = job hygiene, on out of the box; Watch machine memory = RAM/VRAM/disk,
+  off; display, off) and the
   forgotten-pause alert. Wake triggers (checkpoints) are not an app default: new
   schedules start from `checkpoints.DEFAULT_CHECKPOINTS` (mirrored in the dialog's
   `CHECKPOINT_PRESETS`). Install-wide (`settings.json` →

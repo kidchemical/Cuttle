@@ -1,5 +1,6 @@
-"""Machine watch for supervision check-ins (System care setting ``memory``,
-shown as "Watch the machine") and the host signals behind three wake triggers.
+"""The two System care sweeps of a supervision check-in, and the host signals
+behind three wake triggers. ``processes`` ("Clean up leftover processes") owns
+job hygiene; ``memory`` ("Watch machine memory") owns machine resources.
 
 The host measures; the supervisor decides. One read per check gathers, for the
 supervised chat and its sub-agents (the *lineage*):
@@ -14,8 +15,10 @@ supervised chat and its sub-agents (the *lineage*):
   machine, and active mesh jobs on other paired machines;
 * detached jobs of the lineage that finished recently (``recent_unit_results``).
 
-With the machine watch on, all of it rides in the check-in as the **Machine
-sweep** with the instruction to sweep. Independently, three checkpoints read the
+Gated per toggle: with ``processes`` on, the jobs, finished jobs, timers and
+mesh jobs ride in the check-in as the **Job hygiene sweep**; with ``memory`` on,
+memory, disk and GPU/VRAM as **Machine resources** (and low disk wakes the
+supervisor once per episode). Each section says what to do. Independently, three checkpoints read the
 same data: ``log_stalled`` (a running job's progress signal stopped for N min),
 ``gpu_overlap`` (two agent-owned GPU apps or Unity Editors at once, one of them
 the lineage's) and ``job_finished`` (a detached job ended and its chat is not
@@ -213,45 +216,55 @@ def checkpoint_lines(cid: str, items: List[Mapping[str, Any]], now: float) -> Li
 
 
 def section(m: Optional[Mapping[str, Any]], *, now: Optional[float] = None) -> List[str]:
-    """The Machine sweep lines of a check-in ([] when the watch is off)."""
+    """Check-in lines: the job-hygiene sweep and the machine-resources picture,
+    each only when its System care toggle is on ([] when both are off)."""
     if not m:
         return []
     now = now or time.time()
-    lines = ['', '**Machine sweep** (Watch the machine is on): before you end this turn, check what the host '
-             'measured below and act on anything wrong: a job stuck or no longer needed (a Unity Editor left in '
-             'Play mode, a log that stopped moving), two GPU or Editor jobs fighting, a timer or scheduled task '
-             'that will fire again after its job is done, disk or memory running out, a chat still "waiting for" '
-             'work that already finished. End or disable only what this job started and nothing still needs; '
-             'ask the chat when you cannot tell. For other machines (ssh, scheduled tasks on Windows), check '
-             'them yourself when this chat started work there.']
-    mem = m.get('memory') or {}
-    if mem.get('total'):
-        lines.append(f"- Memory: {_size(mem['available'])} of {_size(mem['total'])} available"
-                     + (f", swap {round(mem['swap_used'] * 100 / mem['swap_total'])}% used" if mem.get('swap_total') else ''))
-    for d in m.get('disks') or ():
-        lines.append(f"- Disk `{d['path']}`: {_size(d['free'])} free of {_size(d['total'])}"
-                     + (' · **low**' if d.get('low') else ''))
-    rows = m.get('heavy') or []
-    if rows:
-        lines.append('- GPU / Editor: ' + '; '.join(
-            f"{r['handle'] or 'not an agent'} {'Unity Editor' if r['kind'] == 'editor' else '`' + r['name'] + '`'}"
-            f" PID {r['pid']}" + (f" {r['used_mb']} MB" if r.get('used_mb') else '') for r in rows[:_MAX_ROWS]))
-    elif m.get('gpu_read'):
-        lines.append('- GPU / Editor: nothing running.')
-    jrows = m.get('jobs') or []
-    lines.append(f'- Jobs of this chat and its sub-agents: {len(jrows)}' + (':' if jrows else '.'))
-    lines += ['  ' + _job_line(r, now) for r in jrows[:_MAX_ROWS]]
-    for r in m.get('finished') or ():
-        lines.append('- Finished: ' + checkpoint_lines('job_finished', [r], now)[0])
-    timers = m.get('timers') or []
-    if timers:
-        lines.append('- Armed one-off timers on this machine (systemd-run): ' + '; '.join(
-            f"`{t['unit']}` next {_clock(t['next_ts'])}" for t in timers[:_MAX_ROWS]))
-    mesh = m.get('mesh') or []
-    if mesh:
-        lines.append('- Mesh jobs on other machines: ' + '; '.join(
-            f"{j.get('label')} {j.get('short_id')} on {j.get('target') or 'unclaimed'} ({j.get('status')}, "
-            f"{_ago(j.get('started_at'), now) if j.get('started_at') else 'not started'})" for j in mesh[:_MAX_ROWS]))
+    lines: List[str] = []
+    h = m.get('hygiene')
+    if h is not None:
+        lines += ['', '**Job hygiene sweep** (Clean up leftover processes is on): before you end this turn, check '
+                  'the jobs below and act on anything wrong: a job stuck or running away (a log that stopped '
+                  'moving, a Unity Editor left in Play mode, a script waiting on itself), a timer or scheduled '
+                  'task that will fire again after its job is done, a chat still "waiting for" work that already '
+                  'finished. End or disable only what this job started and nothing still needs; ask the chat when '
+                  'you cannot tell. For other machines (ssh, Windows scheduled tasks), check them yourself when '
+                  'this chat started work there.']
+        jrows = h.get('jobs') or []
+        lines.append(f'- Jobs of this chat and its sub-agents: {len(jrows)}' + (':' if jrows else '.'))
+        lines += ['  ' + _job_line(r, now) for r in jrows[:_MAX_ROWS]]
+        for r in h.get('finished') or ():
+            lines.append('- Finished: ' + checkpoint_lines('job_finished', [r], now)[0])
+        timers = h.get('timers') or []
+        if timers:
+            lines.append('- Armed one-off timers on this machine (systemd-run): ' + '; '.join(
+                f"`{t['unit']}` next {_clock(t['next_ts'])}" for t in timers[:_MAX_ROWS]))
+        mesh = h.get('mesh') or []
+        if mesh:
+            lines.append('- Mesh jobs on other machines: ' + '; '.join(
+                f"{j.get('label')} {j.get('short_id')} on {j.get('target') or 'unclaimed'} ({j.get('status')}, "
+                f"{_ago(j.get('started_at'), now) if j.get('started_at') else 'not started'})" for j in mesh[:_MAX_ROWS]))
+    r_ = m.get('resources')
+    if r_ is not None:
+        lines += ['', '**Machine resources** (Watch machine memory is on): RAM, VRAM and disk as the host measured '
+                  'them. When one runs short, find what of this job holds it and free it; do not change machine '
+                  'memory settings (swap, sysctl, OOM policy): tell the user instead.']
+        mem = r_.get('memory') or {}
+        if mem.get('total'):
+            lines.append(f"- Memory: {_size(mem['available'])} of {_size(mem['total'])} available"
+                         + (f", swap {round(mem['swap_used'] * 100 / mem['swap_total'])}% used"
+                            if mem.get('swap_total') else ''))
+        for d in r_.get('disks') or ():
+            lines.append(f"- Disk `{d['path']}`: {_size(d['free'])} free of {_size(d['total'])}"
+                         + (' · **low**' if d.get('low') else ''))
+        rows = r_.get('heavy') or []
+        if rows:
+            lines.append('- GPU / Editor: ' + '; '.join(
+                f"{x['handle'] or 'not an agent'} {'Unity Editor' if x['kind'] == 'editor' else '`' + x['name'] + '`'}"
+                f" PID {x['pid']}" + (f" {x['used_mb']} MB VRAM" if x.get('used_mb') else '') for x in rows[:_MAX_ROWS]))
+        elif r_.get('gpu_read'):
+            lines.append('- GPU / Editor: nothing running.')
     return lines
 
 
@@ -362,17 +375,18 @@ def _receipts(chats: Iterable[Any]) -> List[Dict[str, Any]]:
 def wanted(cfg: Mapping[str, Any]) -> Dict[str, bool]:
     from api.chat_ops import brief
     points = cfg.get('checkpoints') or {}
-    machine = brief.system(cfg.get('system'))['memory']
-    return {'machine': machine, 'log_stalled': 'log_stalled' in points, 'gpu_overlap': 'gpu_overlap' in points,
-            'job_finished': 'job_finished' in points}
+    care = brief.system(cfg.get('system'))
+    return {'hygiene': care['processes'], 'resources': care['memory'], 'log_stalled': 'log_stalled' in points,
+            'gpu_overlap': 'gpu_overlap' in points, 'job_finished': 'job_finished' in points}
 
 
 def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, Any]], previous: Mapping[str, Any],
          *, checkout: str = '', memory: Optional[Mapping[str, Any]] = None,
          now: Optional[float] = None) -> Dict[str, Any]:
-    """``{machine, hits, alert, tracking}``: the sweep picture (None when the watch is
-    off), checkpoint hits ``[(cid, lines)]``, whether a disk alarm wakes the supervisor,
-    and what the schedule result keeps. Never raises."""
+    """``{machine, hits, alert, tracking}``: the sweep picture (``{hygiene, resources}``,
+    each None while its toggle is off; None when both are), checkpoint hits
+    ``[(cid, lines)]``, whether a disk alarm wakes the supervisor, and what the
+    schedule result keeps. Never raises."""
     now = time.time() if now is None else now
     on = wanted(cfg)
     out: Dict[str, Any] = {'machine': None, 'hits': [], 'alert': False, 'tracking': {}}
@@ -386,7 +400,7 @@ def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, A
         tree = {}
     points = cfg.get('checkpoints') or {}
     rows = jobs(tree, chats)
-    if on['machine'] or on['log_stalled']:
+    if on['hygiene'] or on['log_stalled']:
         for row in rows:
             if not row['scheduled'] and row['kind'] != 'wait':
                 try:
@@ -394,7 +408,7 @@ def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, A
                 except Exception:
                     row['progress_at'] = None
     heavy_rows, gpu_read = [], False
-    if on['machine'] or on['gpu_overlap']:
+    if on['resources'] or on['gpu_overlap']:
         try:
             gpu_read, apps = _nvidia_apps()
         except Exception:
@@ -402,7 +416,7 @@ def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, A
         heavy_rows = heavy(tree, apps, chats)
     working = {str(o.get('chat_session_id')) for o in lineage_owners(tree, chats) if o.get('state') == 'running'}
     finished: List[Mapping[str, Any]] = []
-    if on['machine'] or on['job_finished']:
+    if on['hygiene'] or on['job_finished']:
         seen_ts = previous.get('jobs_finished_seen')
         receipts = _receipts(chats)
         if seen_ts is None:
@@ -431,7 +445,15 @@ def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, A
         out['tracking']['overlap_reported'] = key
     if on['job_finished'] and finished:
         out['hits'].append(('job_finished', checkpoint_lines('job_finished', list(finished), now)))
-    if on['machine']:
+    picture: Dict[str, Any] = {'hygiene': None, 'resources': None}
+    if on['hygiene']:
+        try:
+            timers = _timers()
+        except Exception:
+            timers = []
+        picture['hygiene'] = {'jobs': rows, 'finished': list(finished), 'timers': timers,
+                              'mesh': list(tree.get('mesh') or [])}
+    if on['resources']:
         from core.runtime_paths import cuttle_home
         try:
             home = str(cuttle_home())
@@ -441,11 +463,8 @@ def read(cfg: Mapping[str, Any], chats: List[Any], tree: Optional[Mapping[str, A
         low = any(d['low'] for d in disks)
         out['alert'] = low and not previous.get('disk_alerted')
         out['tracking']['disk_alerted'] = low
-        try:
-            timers = _timers()
-        except Exception:
-            timers = []
-        out['machine'] = {'memory': dict(memory or {}), 'disks': disks, 'heavy': heavy_rows, 'gpu_read': gpu_read,
-                          'jobs': rows, 'finished': list(finished), 'timers': timers,
-                          'mesh': list(tree.get('mesh') or [])}
+        picture['resources'] = {'memory': dict(memory or {}), 'disks': disks, 'heavy': heavy_rows,
+                                'gpu_read': gpu_read}
+    if on['hygiene'] or on['resources']:
+        out['machine'] = picture
     return out

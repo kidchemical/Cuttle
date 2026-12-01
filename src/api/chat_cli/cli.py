@@ -789,7 +789,7 @@ def build_parser() -> argparse.ArgumentParser:
                             help='When the supervisor involves the user')
             op.add_argument('--nudge', choices=('agent', 'template'), default=None,
                             help='template: the host sends an idle chat its next open Tasks item (no supervisor turn)')
-            op.add_argument('--system', default=None, help="System care, comma-separated: processes (list the chat's leftover processes for the supervisor to end), memory (Watch the machine: a machine sweep in each check-in, covering memory, disk, GPU/Unity Editors, the chat's jobs and their logs, armed timers and mesh jobs; wakes it on low memory or disk or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off")
+            op.add_argument('--system', default=None, help="System care, comma-separated: processes (job hygiene: leftover processes, the chat's jobs and whether their logs still move, finished jobs, armed timers, mesh jobs), memory (machine resources: RAM, VRAM and disk; wakes it on low memory or disk or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off")
             op.add_argument('--require-branch', default=None)
             op.add_argument('--require-path', default=None)
             op.add_argument('--forbid-branch', action='append', default=None,
@@ -812,7 +812,7 @@ def build_parser() -> argparse.ArgumentParser:
             op.add_argument('--nudge', choices=('agent', 'template'), default=None,
                             help='template: the host sends an idle chat its next open Tasks item (no supervisor turn). Default: the Supervision app setting (agent out of the box)')
             op.add_argument('--system', default=None,
-                            help="System care, comma-separated: processes (list the chat's leftover processes for the supervisor to end), memory (Watch the machine: a machine sweep in each check-in, covering memory, disk, GPU/Unity Editors, the chat's jobs and their logs, armed timers and mesh jobs; wakes it on low memory or disk or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off (default: the Supervision app setting, processes,memory out of the box)")
+                            help="System care, comma-separated: processes (job hygiene: leftover processes, the chat's jobs and whether their logs still move, finished jobs, armed timers, mesh jobs), memory (machine resources: RAM, VRAM and disk; wakes it on low memory or disk or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off (default: the Supervision app setting, processes out of the box)")
             op.add_argument('--require-branch', default='')
             op.add_argument('--require-path', default='')
             op.add_argument('--forbid-branch', action='append', default=[])

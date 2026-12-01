@@ -23,7 +23,7 @@ def _tree(state="processes", chat="2", pid=4242):
 
 
 def test_setting_parses_names_dicts_and_defaults():
-    assert brief.system(None) == {"processes": True, "memory": True, "display": False}
+    assert brief.system(None) == {"processes": True, "memory": False, "display": False}
     assert brief.system("processes,memory") == {"processes": True, "memory": True, "display": False}
     assert brief.system("none") == {"processes": False, "memory": False, "display": False}
     assert brief.system({"memory": True}) == {"processes": False, "memory": True, "display": False}
@@ -122,11 +122,11 @@ def test_low_memory_wakes_the_supervisor_of_a_working_chat(chats, monkeypatch):
 def test_edit_changes_system_care_and_the_view_reports_it(chats):
     db, owner, sup, target, _foreign = chats
     sched = _schedule(chats)
-    assert service.update_supervision(sched["id"], owner, {"system": {"processes": True, "memory": True}},
+    assert service.update_supervision(sched["id"], owner, {"system": {"processes": True, "memory": False}},
                                       db=db)["updated"] == []  # the default is not an edit
-    out = service.update_supervision(sched["id"], owner, {"system": "processes"}, db=db)
+    out = service.update_supervision(sched["id"], owner, {"system": "processes,memory"}, db=db)
     assert out["updated"] == ["system"]
-    assert service._schedule_view(store.find(sched["id"]))["system"] == {"processes": True, "memory": False, "display": False}
+    assert service._schedule_view(store.find(sched["id"]))["system"] == {"processes": True, "memory": True, "display": False}
     with pytest.raises(ValueError):
         service.update_supervision(sched["id"], owner, {"system": "disk"}, db=db)
 

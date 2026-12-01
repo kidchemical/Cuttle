@@ -32,15 +32,16 @@ TEMPLATE_NUDGE_LIMIT = 2
 # System care: what the host measures about the machine on each check and puts
 # in the check-in (``api.chat_ops.system_care``). Off = not part of the job.
 SYSTEM = {
-    'processes': 'the host lists processes the chat (or its sub-agents) left running after their turns '
-                 'ended, for you to end the ones nothing still needs',
-    'memory': 'the host watches the machine (memory, disk, GPU and Unity Editors, this chat\'s jobs and '
-              'their logs, armed timers, mesh jobs) and gives you a Machine sweep to act on in each check-in; '
-              'it wakes you when memory or disk runs low or the kernel kills a process for memory',
+    'processes': 'job hygiene: the host lists processes the chat (or its sub-agents) left running after '
+                 'their turns ended and gives you a Job hygiene sweep (its jobs and whether their logs still '
+                 'move, finished jobs, armed timers, mesh jobs) to clean up stuck jobs, leftover scheduled '
+                 'tasks and chats waiting on finished work',
+    'memory': 'machine resources: the host shows RAM, VRAM and disk in each check-in and wakes you when '
+              'memory or disk runs low or the kernel kills a process for memory',
     'display': 'the host keeps the display awake while the chat works and tells you when it is off or '
                'locked anyway',
 }
-DEFAULT_SYSTEM = {'processes': True, 'memory': True, 'display': False}
+DEFAULT_SYSTEM = {'processes': True, 'memory': False, 'display': False}
 
 CHECKPOINT_LABELS = {'milestone': 'Tasks milestones', 'tests': 'test runs', 'repeat_failures': 'repeated failures',
                      'watched_paths': 'watched files', 'job_finished': 'a background job finishing while the chat idles',
@@ -178,8 +179,8 @@ _LINT = (
      'states an interval: use "Check every" (--every)'),
     (re.compile(r'\b(orphan\w*|leftover|stale|zombie)\s+process|\bOOM\b|\bout of memory\b|\bmemory pressure\b'
                 r'|\bend-process\b|\bwork-tree\b', re.I),
-     'asks for process or memory cleanup: turn on System care (--system processes,memory: leftover processes '
-     'and Watch the machine); the host measures both and lists what to end in the check-in'),
+     'asks for process or memory cleanup: turn on System care (--system processes,memory: job hygiene '
+     'and machine memory); the host measures both and lists what to end in the check-in'),
     (re.compile(r'\b(display|screen|monitor)s?\b[^.]{0,40}\b(awake|asleep|sleep\w*|blank\w*|turn\w* off)\b'
                 r'|\b(wake|keep)\b[^.]{0,30}\b(display|screen|monitor)s?\b', re.I),
      'asks to keep the display on: turn on System care → display (--system processes,display); the host '
