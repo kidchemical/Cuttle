@@ -467,28 +467,30 @@
     function machineMeterHtml(label, used, total) {
         const known = total > 0 && used != null;
         const pct = known ? Math.max(0, Math.min(100, Math.round(100 * Number(used) / Number(total)))) : 0;
-        const tip = known ? ` title="${_gbText(used)} of ${_gbText(total)} GB in use"` : '';
-        return `<div class="cuttle-machine-meter"${tip}><span>${label}</span>` +
-            `<i>${known ? `<u style="width:${pct}%"></u>` : ''}</i></div>`;
+        const value = known ? `${Math.round(Number(used) / 1024)}/${Math.round(Number(total) / 1024)} GB` : '—';
+        return `<div class="cuttle-machine-meter"><span>${label}</span>` +
+            `<i>${known ? `<u style="width:${pct}%"></u>` : ''}</i><em>${value}</em></div>`;
     }
 
     /**
      * Placement tiles (spec.machines from api.device_workers.runs.plan): one
-     * compact tile per machine; clicking a tile picks its option. A tile with
-     * no option (offline, cannot run the job) is not clickable.
+     * compact tile per online machine, stretched to fill the card; clicking a
+     * tile picks its option. Offline machines are one muted line, not tiles.
      */
     function renderMachineTilesHtml(machines, esc, disabled, selectedIds) {
         const sel = selectedIds || [];
-        return `<div class="cuttle-machine-tiles">` + machines.map((m) => {
+        const online = machines.filter((m) => m.state !== 'offline');
+        const offline = machines.filter((m) => m.state === 'offline');
+        const tiles = online.map((m) => {
             const state = esc(m.state || 'busy');
             const option = String(m.option || '');
             const inner =
-                `<span class="cuttle-machine-name"><span class="cuttle-machine-dot" aria-hidden="true"></span>${esc(m.name || '')}</span>` +
+                `<span class="cuttle-machine-head"><span class="cuttle-machine-name">` +
+                `<span class="cuttle-machine-dot" aria-hidden="true"></span>${esc(m.name || '')}</span>` +
+                `<span class="cuttle-machine-eta">${esc(machineEtaText(m.eta_s))}</span></span>` +
                 `<span class="cuttle-machine-status">${esc(m.status || '')}</span>` +
-                (m.state === 'offline' ? '' :
-                    machineMeterHtml('RAM', m.ram_used_mb, m.ram_total_mb) +
-                    machineMeterHtml('VRAM', m.vram_used_mb, m.vram_total_mb)) +
-                `<span class="cuttle-machine-eta">${esc(machineEtaText(m.eta_s))}</span>`;
+                machineMeterHtml('RAM', m.ram_used_mb, m.ram_total_mb) +
+                machineMeterHtml('VRAM', m.vram_used_mb, m.vram_total_mb);
             if (!option) {
                 return `<div class="cuttle-machine-tile is-${state}" aria-disabled="true">${inner}</div>`;
             }
@@ -496,7 +498,11 @@
             return `<button type="button" class="cuttle-machine-tile is-${state}${isSel ? ' is-selected' : ''}" ` +
                 `title="Run on ${esc(m.name || '')}" data-action-form-option="${esc(option)}" data-action-form-cancel="0"` +
                 `${disabled ? ' disabled' : ''}>${inner}</button>`;
-        }).join('') + `</div>`;
+        }).join('');
+        const off = offline.length
+            ? `<div class="cuttle-machine-offline">Offline: ${offline.map((m) => esc(m.name || '')).join(', ')}</div>`
+            : '';
+        return (tiles ? `<div class="cuttle-machine-tiles">${tiles}</div>` : '') + off;
     }
 
     function renderMachineDetailsHtml(machines, description, esc) {

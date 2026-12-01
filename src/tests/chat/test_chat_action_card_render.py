@@ -414,6 +414,8 @@ console.log(JSON.stringify({
         .match(/data-action-form-option="([^"]*)"/g),
     ramWidth: /<u style="width:(\\d+)%/.exec(html)[1],
     eta: html.includes('~7 min'),
+    ramValue: html.includes('8/32 GB'),
+    offlineLine: html.includes('cuttle-machine-offline">Offline: Tower</div>'),
     escaped: html.includes('Lap&lt;top&gt;') && !html.includes('Lap<top>'),
     descInDetails: html.indexOf('cuttle-machine-details') < html.lastIndexOf('1 job(s)'),
     descAtTop: html.includes('<div class="cuttle-action-form-desc">1 job(s)</div><div class="cuttle-machine-tiles">'),
@@ -427,7 +429,8 @@ def test_machine_tiles_pick_their_option_and_keep_details_folded():
                           env={**os.environ, "MOD_JS": str(MOD_JS)})
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout)
-    assert out["tileOption"] == "on-lap" and out["tiles"] == 2 and not out["offlineClickable"]
+    assert out["tileOption"] == "on-lap" and out["tiles"] == 1 and not out["offlineClickable"]
+    assert out["offlineLine"] and out["ramValue"]  # offline machines are one line, not empty tiles
     assert out["restOptions"] == ['data-action-form-option="auto"', 'data-action-form-option="not-now"']
     assert out["ramWidth"] == "25" and out["eta"] and out["escaped"]
     assert out["descInDetails"] and not out["descAtTop"]
