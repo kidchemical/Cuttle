@@ -15,6 +15,8 @@ DEFAULT_QUEUE_TTL_SECONDS: Dict[str, int] = {
     "agent_turn": 2 * 60,
     # Approved batches may wait for a GPU to free up (api.device_workers.admission).
     "comfyui_prompt": 12 * 3600,
+    # Agent-written commands wait for a machine with room like other approved work.
+    "command": 12 * 3600,
 }
 
 # Max claim attempts before cancel on next lease expiry (1 = no requeue).
@@ -29,6 +31,8 @@ DEFAULT_MAX_ATTEMPTS: Dict[str, int] = {
     "agent_turn": 1,
     # A retry reattaches to the same ComfyUI prompt id before submitting again.
     "comfyui_prompt": 2,
+    # A build or bake half-done is not safe to start over unasked.
+    "command": 1,
 }
 
 _FALLBACK_TTL = 6 * 3600
@@ -194,6 +198,7 @@ DEFAULT_HARD_TIMEOUT_SECONDS: Dict[str, int] = {
     "blender_render": 24 * 3600,
     "cuttle_self_update": 30 * 60,
     "comfyui_prompt": 4 * 3600,
+    "command": 4 * 3600,
 }
 
 _FALLBACK_IDLE = 0

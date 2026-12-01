@@ -358,6 +358,11 @@ def normalize_action_form_spec(
     machines = _normalize_machines(spec.get("machines"), {str(o.get("id")) for o in options})
     if machines:
         out["machines"] = machines
+    # Exact commands a mesh run card approves (adapters/command): shown, never folded away.
+    raw_commands = spec.get("commands") if isinstance(spec.get("commands"), list) else []
+    commands = [str(c).strip()[:400] for c in raw_commands if str(c).strip()][:6]
+    if commands:
+        out["commands"] = commands
     from api.flask_restart import canonicalize_restart_form
     return canonicalize_restart_form(out)
 

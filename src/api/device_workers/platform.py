@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from api.device_workers.config import device_workers_enabled, heartbeat_stale_seconds, worker_id
-from api.device_workers.executor import validate_job_submission
+from api.device_workers.executor import RUN_ONLY_TYPES, validate_job_submission
 from api.device_workers.store import get_store
 
 
@@ -202,6 +202,8 @@ def submit_job(
     from api.device_workers.executor import _normalize_job_type
 
     job_type = _normalize_job_type(job_type)
+    if job_type in RUN_ONLY_TYPES:
+        return {"success": False, "error": f"{job_type} jobs run only from an approved run card: use run-plan"}
     ok, err = validate_job_submission(job_type, params)
     if not ok:
         return {"success": False, "error": err}

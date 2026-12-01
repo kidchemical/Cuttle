@@ -507,6 +507,10 @@ class DeviceWorkerStore:
         from api.device_workers.admission import with_service
 
         jtype = normalize_job_type((job_type or "").strip())
+        from api.device_workers.executor import RUN_ONLY_TYPES
+
+        if jtype in RUN_ONLY_TYPES and not str(submitted_by or "").startswith("run:"):
+            raise ValueError(f"{jtype} jobs run only from an approved run card (runs.submit)")
         if not jtype:
             raise ValueError("type required")
         requirements = with_service(jtype, params if isinstance(params, dict) else {}, requirements)

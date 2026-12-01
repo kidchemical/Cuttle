@@ -146,7 +146,7 @@ def _worker_fit(worker: Dict[str, Any], jobs: List[Dict[str, Any]], held: List[D
     fits, reasons = 0, []
     for job in jobs:
         if not _requirements_met(job["requirements"], caps):
-            reasons.append("missing capability")
+            reasons.append(_missing(job["requirements"], caps))
             continue
         reservation, reason = admit(requested(job["requirements"], worker["worker_id"]), worker.get("load") or {}, held,
                                     telemetry_age=age)
@@ -156,6 +156,43 @@ def _worker_fit(worker: Dict[str, Any], jobs: List[Dict[str, Any]], held: List[D
             fits += 1
     return {"worker_id": worker["worker_id"], "hostname": worker.get("hostname") or "",
             "fits_now": fits, "reasons": sorted(set(reasons))[:3]}
+
+
+CANT = "can't run: "
+
+
+def _cant_run(fit: Dict[str, Any]) -> bool:
+    """Every job is refused for a capability (not for room): this machine can never take the run."""
+    return bool(fit["reasons"]) and all(r.startswith(CANT) for r in fit["reasons"])
+
+
+def _cant_status(reason: str) -> str:
+    """A tile's few words for a capability refusal (the full reason is in its details)."""
+    why = reason[len(CANT):]
+    if "too old" in why:
+        return "Needs a Cuttle update"
+    if "may not run work" in why:
+        return "Agent work is off"
+    if why.endswith(" is not installed"):
+        return f"No {why[:-len(' is not installed')]} here"[:40]
+    return "Can't run this"
+
+
+def _missing(reqs: Dict[str, Any], caps: Dict[str, Any]) -> str:
+    """Why a worker lacks what a job needs, in words for its tile."""
+    from api.device_workers.store import _requirements_met
+
+    for key, needed in (reqs or {}).items():
+        if key == "resources" or _requirements_met({key: needed}, caps):
+            continue
+        if key == "agent_commands":
+            if "agent_commands" not in caps:
+                return CANT + "its Cuttle is too old for agent commands (update it)"
+            return CANT + "agents may not run work here (device_workers.agent_exec.enabled is off)"
+        if key.startswith("program_"):
+            return CANT + f"{key[len('program_'):]} is not installed"
+        return CANT + f"needs {key}"
+    return CANT + "missing capability"
 
 
 def _machine(worker: Dict[str, Any], *, fit: Optional[Dict[str, Any]] = None, held: int = 0,
@@ -176,7 +213,7 @@ def _machine(worker: Dict[str, Any], *, fit: Optional[Dict[str, Any]] = None, he
                 else float(load.get("ram_used_gb") or 0) * 1024)
     apps = [a["name"] for a in load.get("interactive") or [] if isinstance(a, dict) and a.get("name")]
     if not fit["fits_now"]:
-        state, status = "full", ("Can't run this" if fit["reasons"] == ["missing capability"] else "No room now")
+        state, status = "full", (_cant_status(fit["reasons"][0]) if _cant_run(fit) else "No room now")
     elif apps:
         state, status = "using", f"{apps[0]} open"
     elif held or int(load.get("agent_turns") or 0):
@@ -257,7 +294,7 @@ def plan(spec: Dict[str, Any], *, chat_session_id: Any = None) -> Dict[str, Any]
                 "action": "workers.run", "params": {**params, "target": ""}}]
     options += [{"id": f"on-{f['worker_id']}", "label": f"Run on {f['worker_id']} only",
                  "action": "workers.run", "params": {**params, "target": f["worker_id"]}}
-                for f in fit if f["fits_now"] or f["reasons"] != ["missing capability"]]
+                for f in fit if f["fits_now"] or not _cant_run(f)]
     options.append({"id": "not-now", "label": "Don't run it"})
     option_ids = {o["id"] for o in options}
     gpu_mb = _gpu_sizes(workers)
@@ -272,10 +309,24 @@ def plan(spec: Dict[str, Any], *, chat_session_id: Any = None) -> Dict[str, Any]
                  if not w.get("online")]
     form = {"title": f"Run: {title}", "mode": "choice", "resume": True,
             "description": "\n".join(lines), "options": options, "machines": machines}
+    commands = _commands(jobs)
+    if commands:
+        form["commands"] = commands
     return {"success": True, "run_id": run_id, "spec_sha256": digest, "workers": fit,
             "estimate_seconds": total, "per_job_seconds": per_job, "form": form,
             "card": "<cuttle_action_form>\n" + json.dumps(form, ensure_ascii=False, indent=2)
                     + "\n</cuttle_action_form>"}
+
+
+def _commands(jobs: List[Dict[str, Any]]) -> List[str]:
+    """What the card's pick approves for ``command`` jobs: copies and commands (6 lines kept; the rest counted)."""
+    from api.device_workers.adapters import command
+
+    lines = [line for j in jobs if j["type"] == command.TYPE for line in command.display(j["params"])]
+    distinct = list(dict.fromkeys(lines))
+    if len(distinct) > 6:
+        distinct = distinct[:5] + [f"… and {len(distinct) - 5} more commands"]
+    return distinct
 
 
 def _held(store, worker_id: str) -> List[Dict[str, Any]]:
@@ -397,13 +448,19 @@ def watch_card(run_id: str) -> str:
                            resume_message=_resume_message(run_id, stored))
 
 
-def submit(run_id: str, *, spec_sha256: str, target: str = "") -> Dict[str, Any]:
-    """Queue an approved run and register its watch; refuses a changed spec."""
+def submit(run_id: str, *, spec_sha256: str, target: str = "", from_card: bool = True) -> Dict[str, Any]:
+    """Queue an approved run and register its watch; refuses a changed spec.
+
+    ``from_card`` False (an agent running ``run-submit`` itself) is refused for runs
+    with ``command`` jobs: those start only from the user's pick on the card."""
+    from api.device_workers.executor import RUN_ONLY_TYPES
     from api.job_watch import register_unit_watch
 
     stored = _load(run_id)
     if stored is None:
         return {"success": False, "error": f"unknown run {run_id!r} (plan it first)"}
+    if not from_card and any(j["type"] in RUN_ONLY_TYPES for j in stored["jobs"]):
+        return {"success": False, "error": "this run has commands: it starts only from the user's pick on its card"}
     if stored.get("submitted"):
         return {"success": False, "error": "run already submitted", "jobs": stored.get("job_ids")}
     if run_watch.spec_digest(stored) != (spec_sha256 or "").strip():

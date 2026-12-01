@@ -18,8 +18,13 @@ Each adapter module exposes ``TYPE`` (the job type it runs) and two functions:
     Worker-side. Stop the provider-side work of an ended job (``params["_job_id"]``);
     True once nothing of it runs. The worker releases the job's reservation only then.
 
-The built-in executor types (``shell`` recipes for Unity builds, ``blender_render``,
-``file_copy``) stay in ``executor.py``; new providers go here.
+``requirements(params, reqs) -> reqs`` (optional)
+    Host-side: capabilities a worker needs for this job, added at submit
+    (``admission.with_service``), e.g. ``command`` needs the program it names.
+
+The built-in executor types (``shell`` recipes, ``blender_render``, ``file_copy``)
+stay in ``executor.py``; new providers go here. ``command`` runs what an agent
+wrote (Unity builds, Blender scripts, …) with no recipe to register.
 """
 
 from __future__ import annotations
@@ -27,9 +32,9 @@ from __future__ import annotations
 from types import ModuleType
 from typing import Dict, List, Optional
 
-from api.device_workers.adapters import comfyui
+from api.device_workers.adapters import command, comfyui
 
-_ADAPTERS: Dict[str, ModuleType] = {mod.TYPE: mod for mod in (comfyui,)}
+_ADAPTERS: Dict[str, ModuleType] = {mod.TYPE: mod for mod in (comfyui, command)}
 
 
 def get(job_type: str) -> Optional[ModuleType]:

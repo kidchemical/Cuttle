@@ -17,7 +17,7 @@ from api.device_workers.config import (
     lease_seconds,
 )
 from api.device_workers import run_watch
-from api.device_workers.executor import validate_job_submission
+from api.device_workers.executor import validate_direct_submission
 from api.device_workers.store import get_store
 from api.exec_nodes.routes import exec_nodes_bp
 from api.http_authz import require_ui_operator
@@ -308,7 +308,7 @@ def submit_job():
     data = request.get_json(silent=True) or {}
     jtype = _normalize_job_type(str(data.get("type") or "").strip())
     params = data.get("params") if isinstance(data.get("params"), dict) else {}
-    ok, err = validate_job_submission(jtype, params)
+    ok, err = validate_direct_submission(jtype, params)
     if not ok:
         return jsonify({"success": False, "error": err}), 400
     if not device_workers_enabled():
@@ -397,6 +397,35 @@ def job_heartbeat(job_id: str):
     if not ok:
         return jsonify({"success": False, "error": "job not claimed by worker"}), 409
     return jsonify({"success": True})
+
+
+@workers_bp.route("/jobs/<job_id>/inputs/<int:index>", methods=["GET"])
+def job_input(job_id: str, index: int):
+    """A ``command`` job's approved input (api.device_workers.staging), only to the worker running it."""
+    from pathlib import Path
+
+    from flask import Response
+
+    from api.device_workers import staging
+
+    ok, bound, err = resolve_worker_identity(request)
+    if not ok or not bound:
+        return jsonify({"success": False, "error": err or "worker token required"}), 401
+    job = get_store().get_job(job_id)
+    if not job or job.get("type") != "command" or job.get("claimed_by") != bound \
+            or job.get("status") not in ("claimed", "running"):
+        return jsonify({"success": False, "error": "no running command job of this worker"}), 404
+    items = staging.inputs_of(job.get("params") or {})
+    if not 0 <= index < len(items):
+        return jsonify({"success": False, "error": "no such input"}), 404
+    path = Path(items[index]["from_host"])
+    if not path.exists():
+        return jsonify({"success": False, "error": f"{path} no longer exists on the Host"}), 410
+    kind, total, chunks = staging.stream(path)
+    headers = {"X-Cuttle-Kind": kind, "X-Cuttle-Bytes": str(total)}
+    if kind == "file":
+        headers["Content-Length"] = str(total)
+    return Response(chunks, mimetype="application/octet-stream", headers=headers, direct_passthrough=True)
 
 
 @workers_bp.route("/jobs/<job_id>/complete", methods=["POST"])

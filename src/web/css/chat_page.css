@@ -9226,3 +9226,21 @@ button.cuttle-machine-tile:disabled:not(.is-selected) { opacity: 0.6; }
 }
 .cuttle-machine-detail-rows b { font-weight: 500; color: var(--text-primary); }
 .cuttle-machine-details .cuttle-action-form-desc { white-space: pre-line; margin: 6px 0 0; }
+.cuttle-run-commands {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 10px;
+    font-size: 0.82em;
+    color: var(--text-tertiary);
+}
+.cuttle-run-commands code {
+    display: block;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

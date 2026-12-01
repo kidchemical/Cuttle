@@ -554,6 +554,9 @@ def collect_capabilities(
     load["gpu_pct"] = max((g["util_pct"] or 0.0 for g in gpus), default=None)
     load["psi"] = _psi()
     load["interactive"], load["services"], load["heavy"] = _processes(apps, gpus)
+    from api.device_workers.programs import capability_key as program_key, installed
+
+    programs = installed()
     caps = {
         "shell": True,
         "filesystem": True,
@@ -562,10 +565,10 @@ def collect_capabilities(
         "blender": bool(find_blender_executable()),
         "blender_gpu": _blender_gpu(),
         "blender_bin": find_blender_executable() or None,
-        "unity": bool(
-            os.environ.get("UNITY_PATH")
-            or Path(r"C:\Program Files\Unity\Hub\Editor").is_dir()
-        ),
+        "unity": "unity" in programs,
+        # What a command job can name (api.device_workers.programs); found, never registered.
+        "programs": programs,
+        **{program_key(name): True for name in programs},
         "ollama": _which("ollama"),
         "agent_cursor": _which("agent") or _which("cursor-agent"),
         "cuttle_self_update": is_checkout(),
@@ -582,6 +585,10 @@ def collect_capabilities(
         load["agent_turns"] = exec_node.running()
     except Exception:
         caps["agent_exec"] = False
+    # Command jobs (adapters/command) need the same opt-in, but not a free agent-turn slot.
+    from api.device_workers.config import agent_exec_enabled
+
+    caps["agent_commands"] = agent_exec_enabled()
     storage = dict(storage_extra or {})
     disk_rev = cuttle_git_rev()
     boot = boot_git_rev()

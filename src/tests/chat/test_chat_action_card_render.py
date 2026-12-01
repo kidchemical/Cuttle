@@ -401,6 +401,7 @@ const html = A.renderActionFormCardHtml({ esc, formId: 'f', spec: { mode: 'choic
         { id: 'auto', label: 'Any machine with room', action: 'workers.run' },
         { id: 'on-lap', label: 'Run on lap only', action: 'workers.run' },
         { id: 'not-now', label: "Don't run it" }],
+    commands: ['unity -batchmode -executeMethod <Build>'],
     machines: [
         { name: 'Lap<top>', state: 'free', status: 'Free', ram_used_mb: 8192, ram_total_mb: 32768,
           vram_used_mb: null, vram_total_mb: null, eta_s: 400, detail: '24 GB free', option: 'on-lap' },
@@ -418,6 +419,8 @@ console.log(JSON.stringify({
     offlineLine: html.includes('cuttle-machine-offline">Offline: Tower</div>'),
     escaped: html.includes('Lap&lt;top&gt;') && !html.includes('Lap<top>'),
     descInDetails: html.indexOf('cuttle-machine-details') < html.lastIndexOf('1 job(s)'),
+    commandShown: html.includes('<code>unity -batchmode -executeMethod &lt;Build&gt;</code>')
+        && html.indexOf('cuttle-run-commands') < html.indexOf('cuttle-machine-tiles'),
     descAtTop: html.includes('<div class="cuttle-action-form-desc">1 job(s)</div><div class="cuttle-machine-tiles">'),
 }));
 """
@@ -434,3 +437,4 @@ def test_machine_tiles_pick_their_option_and_keep_details_folded():
     assert out["restOptions"] == ['data-action-form-option="auto"', 'data-action-form-option="not-now"']
     assert out["ramWidth"] == "25" and out["eta"] and out["escaped"]
     assert out["descInDetails"] and not out["descAtTop"]
+    assert out["commandShown"]  # the exact command is above the tiles, escaped, not folded away

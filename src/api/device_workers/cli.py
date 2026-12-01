@@ -395,6 +395,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             str(args.run_id or env("run_id") or "").strip(),
             spec_sha256=str(args.spec_sha256 or env("spec_sha256") or ""),
             target=str(args.target or env("target") or ""),
+            from_card=os.environ.get("CUTTLE_ACTION") == "workers.run",
         )
     elif args.cmd == "run-decide":
         from api.device_workers import runs

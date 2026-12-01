@@ -39,8 +39,13 @@ def with_service(job_type: str, params: Optional[Dict[str, Any]],
     """``requirements`` with the service a job type runs in, and whether the job can
     start it itself (``params.start_recipe``), so :func:`admit` can refuse a worker
     where the service is not running instead of placing a job that fails on arrival."""
+    from api.device_workers import adapters
+
     service = SERVICE_JOB_TYPES.get(str(job_type or ""))
     out = dict(requirements or {})
+    adapter = adapters.get(str(job_type or ""))
+    if adapter is not None and hasattr(adapter, "requirements"):
+        out = adapter.requirements(params or {}, out)
     if not service:
         return out
     resources = dict(out.get("resources") or {}) if isinstance(out.get("resources"), dict) else {}

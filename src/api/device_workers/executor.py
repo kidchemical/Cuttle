@@ -1177,6 +1177,17 @@ def _blender_render(params: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+# Job types queued only by an approved run card (runs.submit), never by a direct submit.
+RUN_ONLY_TYPES = frozenset({"command"})
+
+
+def validate_direct_submission(job_type: str, params: Dict[str, Any]) -> Tuple[bool, str]:
+    """``validate_job_submission`` for the direct submit verbs (CLI/platform, POST /jobs)."""
+    if _normalize_job_type(job_type or "") in RUN_ONLY_TYPES:
+        return False, f"{job_type} jobs run only from an approved run card: use run-plan"
+    return validate_job_submission(job_type, params)
+
+
 def validate_job_submission(job_type: str, params: Dict[str, Any]) -> Tuple[bool, str]:
     from api.device_workers import adapters
 

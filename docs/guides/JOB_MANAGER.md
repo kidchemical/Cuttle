@@ -22,15 +22,22 @@ Mesh basics: [CUTTLE_WORKERS.md](CUTTLE_WORKERS.md).
 | J6 Tripo adapter | Planned (follow-up milestone) | Developer-API stages, dry-run cost, idempotency key = job id; a spend ledger with credit and dollar budgets per wallet, checked in the approval form. Studio (MCP) stays agent-driven |
 | J7 History | **Done** | `job_metrics` table: per finished job its machine, workload (`template`, else type + recipe), config digest (ComfyUI: node classes + numeric inputs, not prompts/seeds/files), wall time from first claim, queue wait, measured peaks, reservation, OOM, per-node seconds. `metrics.estimate` answers from this machine + these settings, then these settings anywhere, then the workload; `metrics.suggest` raises reservations to peak + 15 % (×1.5 after an OOM). `run-plan` does this per online worker (`resources.by_worker`, which the claim reads): that machine's history first, and a VRAM peak only from a GPU no larger than its own, since ComfyUI keeps more resident on a bigger card; otherwise the declared VRAM. A worker that was offline at planning gets the cautious any-machine figure. Stage-weighted percent: planned |
 | J8 Card v2 | **Done** | Bars, grid, label, elapsed, ETA, latest previews, per-worker RAM/VRAM/GPU/swap with reservations and the processes using the most, job errors (OOM marked), open decision. Rendered in Chromium tests |
-| J9 Distribution | **Partial** | Auto (any worker that fits) or pinned target, chosen in the approval form or a decision; pinned requeue on lease loss. Staging inputs to other machines, laptop rollout (needs this branch on it): planned |
+| J9 Distribution | **Partial** | Auto (any worker that fits) or pinned target, chosen in the approval form or a decision; pinned requeue on lease loss. Staging inputs: `command` jobs' `inputs` (Host → worker, replaces the destination). Laptop rollout (needs this branch on it): planned |
 | Multi-stage workflows | Planned (follow-up milestone) | A run as a DAG of stages (hero image → Tripo shape → texture), each stage its own job type |
 | Artifact transfer | Planned (follow-up milestone) | Inputs staged to, and outputs collected from, the worker a job lands on: content hashes checked after copy, a file the target already holds (same hash) not sent again |
 | Adaptive estimates | Planned (follow-up milestone) | Reservations from a high percentile of measured peaks plus a safety margin instead of the max; an outlier (one anomalous peak, or an OOM under unrelated memory pressure) ages out or is dismissed from the card, so one bad run cannot pin a reservation high |
 | J10 Mesh UX and scheduling | **Next milestone** (after deploy + smoke test) | See [below](#next-milestone-j10-mesh-ux-and-scheduling) |
 | Remote previews, Windows isolation | Planned (follow-up milestone) | Previews shipped from remote workers to the host; Windows Job Objects for the memory scope |
 
-Generic adapters: Unity builds and other scripts run as allowlisted `shell` recipes, Blender as `blender_render`,
-file staging as `file_copy`; all get resources, scopes, cancel and run watches. New providers are modules in
+Generic adapters: Unity builds, Blender scripts and any other program run as `command` jobs (the agent writes
+program + args; the worker finds the program itself: Unity Hub editors matched to the project's version,
+Blender, PATH; the run card shows the exact command and the user's pick approves it; only machines with
+`agent_exec.enabled` take them, advertised as `agent_commands` + `program_<name>`). Nothing is registered first.
+A command job's `inputs` copy files or folders from the Host first (`staging.py`: the worker holding the job
+downloads them from `GET /api/workers/jobs/<id>/inputs/<n>`, a folder as a tar stream, then swaps it in place of
+`to`), so a fresh build reaches a test machine without SSH.
+Blender frame renders use `blender_render`, file staging `file_copy`, Cuttle's own housekeeping the named `shell`
+recipes; all get resources, scopes, cancel and run watches. New providers are modules in
 `api/device_workers/adapters/`.
 
 ## Pieces and owners

@@ -4,10 +4,10 @@ LAN **device worker** mesh: host coordinates; machines claim allowlisted jobs.
 
 Canonical design: `docs/guides/CUTTLE_WORKERS.md` (under the Cuttle install).
 Install-local LAN / SSH / hostname notes: `<home>/personal/docs/cuttle-workers.md`.
-Long work that has a mesh job type (Blender renders, ComfyUI graphs, allowlisted recipes) → a **run**
-(`run-plan`, below): its card shows each machine's load and lets the user pick where it runs. Do not
-start it over SSH instead. Quick ad-hoc commands on another machine → `remote-access.md` (the user's
-own SSH tool), not mesh shell.
+Long or heavy work on another machine (Unity builds/tests, Blender renders or scripts, ComfyUI graphs,
+ffmpeg, any program) → a **run** (`run-plan`, below): its card shows the exact command and each
+machine's load, and the user picks where it runs. Programs need no registration: write a `command` job.
+Do not start it over SSH instead. SSH (`remote-access.md`) only for interactive or quick look-around commands.
 
 ## When to use (intent)
 
@@ -99,10 +99,13 @@ Settings → Check for updates and the titlebar Update button open:
 
 | Type | What |
 |---|---|
-| `shell` | Named recipes only (`git_pull`, `git_status`, …) |
+| `command` | Agent-written program + args (Unity, Blender, ffmpeg, …), run in a **run** after the user's pick (below) |
+| `shell` | Cuttle's named housekeeping recipes (`git_pull`, `git_status`, …) |
 | `cuttle_self_update` | Detached fetch/fast-forward + restart Electron/daemon; prefer for Client updates |
 
-There is no free-form shell job. Ad-hoc commands on another machine go through the
+A `command` job never runs without its run card: the card shows the exact command, and only
+machines whose owner turned on `device_workers.agent_exec.enabled` (the execution-node switch)
+take it. Interactive commands on another machine go through the
 user's own OpenSSH (or Tailscale/Teleport/MeshCentral) → `remote-access.md`; access
 control and approval live in that tool. Do **not** use SSH for enroll/claim or as a
 substitute for `cuttle_self_update`.
@@ -249,6 +252,15 @@ them) goes through a **run**, not a hand-written runner, poll loop or `watch-uni
    `params.prompt` = API-format graph. Declare what you know; Cuttle raises a reservation to the peak it
    measured on past runs of the same workload and says so in the form. A ComfyUI job only goes to a worker
    where ComfyUI is running, unless `params.start_recipe` can start it.
+   Any program: `type: command`, `params: {"program": "unity", "args": ["-batchmode", "-quit", "-projectPath",
+   "<path on that machine>", "-executeMethod", "Build.All"], "cwd": "<optional>"}`. `program` is a name
+   (`unity`, `blender`, `ffmpeg`, `git`, `python`, `node`, `godot`, `dotnet`, `magick`, anything on PATH) or an
+   absolute path; the worker finds it (Unity: the editor the project was saved with, `-logFile -` added).
+   A build or project the worker lacks: `"inputs": [{"from_host": "<absolute path here>", "to": "<path there>"}]`
+   copies it from this Host first and **replaces** `to` whole (one build at a time; never name a parent
+   folder). A job with only `inputs` just stages. Never scp/SSH builds over. Which
+   machines have what: `workers list` → `capabilities.programs`. Unity lanes (Play Mode, an Editor already on the
+   project) are yours to judge from the tiles; Cuttle does not lock them.
 2. `PYTHONPATH=src .venv/bin/python -m api.device_workers.cli run-plan --spec run.json` → paste its `card`
    verbatim (one tile per machine: status, RAM/VRAM, time to finish there; folded details) and end the turn.
    Never submit without the user's pick.

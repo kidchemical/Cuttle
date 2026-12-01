@@ -505,6 +505,14 @@
         return (tiles ? `<div class="cuttle-machine-tiles">${tiles}</div>` : '') + off;
     }
 
+    /** The exact commands a run card approves (spec.commands), always visible above the tiles. */
+    function renderCommandsHtml(commands, esc) {
+        const list = Array.isArray(commands) ? commands.filter((c) => String(c || '').trim()) : [];
+        if (!list.length) return '';
+        return `<div class="cuttle-run-commands"><span>Runs</span>` +
+            list.map((c) => `<code>${esc(c)}</code>`).join('') + `</div>`;
+    }
+
     function renderMachineDetailsHtml(machines, description, esc) {
         const rows = machines.filter((m) => m.detail)
             .map((m) => `<span>${esc(m.name || '')}</span><b>${esc(m.detail)}</b>`).join('');
@@ -593,7 +601,8 @@
         if (machines.length) {
             const tileOpts = new Set(machines.map((m) => String(m.option || '')).filter(Boolean));
             const rest = options.filter((o) => !tileOpts.has(String(o.id || '')));
-            body = renderMachineTilesHtml(machines, esc, controlsDisabled, selectedIds) +
+            body = renderCommandsHtml(spec.commands, esc) +
+                renderMachineTilesHtml(machines, esc, controlsDisabled, selectedIds) +
                 `<div class="cuttle-action-form-options cuttle-machine-rest" data-mode="choice">` +
                 rest.map((o) => {
                     const isCancel = isExplicitActionFormCancelOption(o);
@@ -604,7 +613,8 @@
                 }).join('') + `</div>` +
                 renderMachineDetailsHtml(machines, String((spec && spec.description) || ''), esc);
         } else if (mode === 'choice') {
-            body = `<div class="cuttle-action-form-options" data-mode="choice">` +
+            body = renderCommandsHtml(spec && spec.commands, esc) +
+                `<div class="cuttle-action-form-options" data-mode="choice">` +
                 options.map((o) => {
                     const oid = esc(o.id || '');
                     const lab = esc(o.label || o.id || 'Option');
