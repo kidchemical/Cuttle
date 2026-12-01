@@ -923,8 +923,38 @@ def test_plan_says_nothing_fits_and_names_offline_workers(worker_db):
     planned = runs.plan(BIG, chat_session_id="CH-002819")
     desc = planned["form"]["description"]
     assert desc.startswith("Nothing can start right now. If it still cannot after 10 min")
-    assert "desk: 0/1 fit now — needs 58.6 GB RAM" in desc and "lap: offline" in desc
+    desk, lap = planned["form"]["machines"]
+    assert desk["state"] == "full" and desk["status"] == "No room now" and "needs 58.6 GB RAM" in desk["detail"]
+    assert desk["option"] == "on-desk"  # pinning it still queues there
+    assert lap == {"name": "lap", "state": "offline", "status": "Offline", "detail": lap["detail"], "option": ""}
+    assert lap["detail"].endswith("days ago")
     assert planned["form"]["options"][0]["label"].startswith("Queue it — ask me again")
+
+
+def test_plan_shows_each_machine_as_a_tile_with_load_and_its_own_estimate(worker_db, monkeypatch):
+    from api.action_forms import normalize_action_form_spec
+    from api.device_workers import metrics, runs
+
+    _register(worker_db, ram_available=20.0, vram_used=6144)
+    _register(worker_db, wid="lap", vram_total=8192, interactive=[{"name": "Unity Editor", "rss_mb": 9000}])
+    monkeypatch.setattr(metrics, "estimate", lambda job, wid=None, gpu_mb=None: _fake_estimate(wid))
+    form = runs.plan(SPEC, chat_session_id="CH-002819")["form"]
+    tiles = {m["name"]: m for m in form["machines"]}
+    assert tiles["desk"]["state"] == "free" and tiles["desk"]["option"] == "on-desk"
+    assert tiles["desk"]["ram_used_mb"] == 12 * 1024 and tiles["desk"]["vram_used_mb"] == 6144
+    assert tiles["desk"]["eta_s"] == 200  # two jobs × 100 s on that machine
+    assert tiles["lap"]["state"] == "using" and tiles["lap"]["status"] == "Unity Editor open"
+    assert "RTX 3090 7.0 of 8.0 GB free" in tiles["lap"]["detail"]
+    assert "fit now" not in form["description"]  # per-machine lines live in the tiles
+    kept = normalize_action_form_spec(form)["machines"]
+    assert [m["option"] for m in kept] == ["on-desk", "on-lap"]
+    bogus = normalize_action_form_spec({**form, "machines": [{"name": "x", "option": "rm-rf", "state": "evil"}]})
+    assert bogus["machines"] == [{**bogus["machines"][0], "option": "", "state": "busy"}]
+
+
+def _fake_estimate(wid):
+    return {"seconds": {"desk": 100, "lap": 200}.get(wid), "samples": 0, "basis": "no history",
+            "peak_ram_mb": None, "peak_vram_mb": None, "oom_reserved_ram_mb": None}
 
 
 def _submitted(store, spec, **extra):

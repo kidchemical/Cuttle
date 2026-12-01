@@ -158,6 +158,49 @@ def _worker_fit(worker: Dict[str, Any], jobs: List[Dict[str, Any]], held: List[D
             "fits_now": fits, "reasons": sorted(set(reasons))[:3]}
 
 
+def _machine(worker: Dict[str, Any], *, fit: Optional[Dict[str, Any]] = None, held: int = 0,
+             eta_s: Optional[float] = None, option: str = "") -> Dict[str, Any]:
+    """One placement tile: a word of status, RAM/VRAM in use, time to finish there, and one detail line.
+
+    ``fit`` None means offline: its last telemetry is stale, so no meters."""
+    if fit is None:
+        age = time.time() - float(worker.get("last_seen") or time.time())
+        ago = f"{int(age // 86400)} days" if age >= 2 * 86400 else _fmt_seconds(age)
+        return {"name": worker.get("hostname") or worker["worker_id"], "state": "offline", "status": "Offline",
+                "detail": f"last seen {ago} ago", "option": ""}
+    load = worker.get("load") or {}
+    gpus = [g for g in load.get("gpus") or [] if isinstance(g, dict)]
+    gpu = max(gpus, key=lambda g: int(g.get("vram_total_mb") or 0), default={})
+    ram_total = float(load.get("ram_total_gb") or 0) * 1024
+    ram_used = (ram_total - float(load["ram_available_gb"]) * 1024 if load.get("ram_available_gb") is not None
+                else float(load.get("ram_used_gb") or 0) * 1024)
+    apps = [a["name"] for a in load.get("interactive") or [] if isinstance(a, dict) and a.get("name")]
+    if not fit["fits_now"]:
+        state, status = "full", ("Can't run this" if fit["reasons"] == ["missing capability"] else "No room now")
+    elif apps:
+        state, status = "using", f"{apps[0]} open"
+    elif held or int(load.get("agent_turns") or 0):
+        state, status = "busy", "Busy"
+    else:
+        state, status = "free", "Free"
+    detail = []
+    if ram_total:
+        detail.append(f"{_gb(ram_total - ram_used)} of {_gb(ram_total)} GB RAM free")
+    if gpu.get("vram_total_mb"):
+        free = int(gpu["vram_total_mb"]) - int(gpu.get("vram_used_mb") or 0)
+        name = str(gpu.get("name") or "GPU").replace("NVIDIA ", "").replace("GeForce ", "")
+        detail.append(f"{name} {_gb(free)} of {_gb(gpu['vram_total_mb'])} GB free")
+    using = [h["name"] for h in load.get("heavy") or [] if isinstance(h, dict) and h.get("kind") != "external"][:2]
+    if using:
+        detail.append("running " + ", ".join(using))
+    if fit["reasons"]:
+        detail.append(fit["reasons"][0])
+    return {"name": worker.get("hostname") or worker["worker_id"], "state": state, "status": status,
+            "ram_used_mb": int(ram_used) if ram_total else None, "ram_total_mb": int(ram_total) or None,
+            "vram_used_mb": gpu.get("vram_used_mb"), "vram_total_mb": gpu.get("vram_total_mb"),
+            "eta_s": eta_s, "detail": " · ".join(detail), "option": option}
+
+
 def _fmt_seconds(sec: Optional[float]) -> str:
     if sec is None:
         return "unknown (no history yet)"
@@ -207,21 +250,28 @@ def plan(spec: Dict[str, Any], *, chat_session_id: Any = None) -> Dict[str, Any]
                         "Cuttle asks you again with the alternatives; it never waits silently.")
     if peak_ram or peak_vram:
         lines.append(f"Largest job reserves up to {peak_ram / 1024:.1f} GB RAM, {peak_vram / 1024:.1f} GB VRAM.")
-    lines += history_notes
-    for f in fit:
-        why = f" — {'; '.join(f['reasons'])}" if f["reasons"] else ""
-        lines.append(f"{f['worker_id']}: {f['fits_now']}/{len(jobs)} fit now{why}")
-    lines += _offline(store)
+    lines += history_notes  # each machine's fit and status are its tile (form["machines"])
     params = {"run_id": run_id, "spec_sha256": digest}
-    options = [{"id": "auto", "label": ("Run — any worker as resources free up" if fits_anywhere
+    options = [{"id": "auto", "label": ("Any machine with room" if fits_anywhere
                                          else f"Queue it — ask me again if it hasn't started in {ask_after // 60} min"),
                 "action": "workers.run", "params": {**params, "target": ""}}]
     options += [{"id": f"on-{f['worker_id']}", "label": f"Run on {f['worker_id']} only",
                  "action": "workers.run", "params": {**params, "target": f["worker_id"]}}
                 for f in fit if f["fits_now"] or f["reasons"] != ["missing capability"]]
     options.append({"id": "not-now", "label": "Don't run it"})
-    form = {"title": f"Approve mesh run — {title}", "mode": "choice", "resume": True,
-            "description": "\n".join(lines), "options": options}
+    option_ids = {o["id"] for o in options}
+    gpu_mb = _gpu_sizes(workers)
+    machines = []
+    for w, f in zip(workers, fit):
+        secs = [metrics.estimate(j, w["worker_id"], gpu_mb)["seconds"] for j in jobs]
+        oid = f"on-{w['worker_id']}"
+        machines.append(_machine(w, fit=f, held=len(_held(store, w["worker_id"])),
+                                 eta_s=None if None in secs else sum(secs),  # type: ignore[arg-type]
+                                 option=oid if oid in option_ids else ""))
+    machines += [_machine(w) for w in store.list_workers(stale_after=float(heartbeat_stale_seconds()))
+                 if not w.get("online")]
+    form = {"title": f"Run: {title}", "mode": "choice", "resume": True,
+            "description": "\n".join(lines), "options": options, "machines": machines}
     return {"success": True, "run_id": run_id, "spec_sha256": digest, "workers": fit,
             "estimate_seconds": total, "per_job_seconds": per_job, "form": form,
             "card": "<cuttle_action_form>\n" + json.dumps(form, ensure_ascii=False, indent=2)

@@ -9104,3 +9104,109 @@ a.chat-bg-details:hover { text-decoration: underline; }
 /* Queued compaction row (chat_context_gauge.js) in the follow-up queue panel. */
 .followup-queue-item--compact .followup-queue-badge { text-transform: uppercase; letter-spacing: 0.04em; }
 .followup-queue-compact-hint { opacity: 0.65; }
+
+/* Placement tiles on a mesh run card (chat_action_forms.js renderMachineTilesHtml) */
+.cuttle-machine-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 8px;
+    margin: 4px 0 8px;
+}
+.cuttle-machine-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.85em;
+    text-align: left;
+}
+button.cuttle-machine-tile { cursor: pointer; }
+button.cuttle-machine-tile:not(:disabled):hover,
+.cuttle-machine-tile.is-selected {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 1px var(--accent-color) inset;
+}
+button.cuttle-machine-tile:disabled { cursor: default; }
+.cuttle-machine-tile.is-offline { opacity: 0.5; }
+.cuttle-machine-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cuttle-machine-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+}
+.is-free .cuttle-machine-dot { background: var(--success-color, #3fbf7f); }
+.is-using .cuttle-machine-dot,
+.is-busy .cuttle-machine-dot { background: var(--warning-color, #e0a63a); }
+.is-full .cuttle-machine-dot { background: var(--error-color, #e05252); }
+.cuttle-machine-status {
+    color: var(--text-secondary);
+    margin-bottom: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cuttle-machine-meter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85em;
+    color: var(--text-tertiary);
+}
+.cuttle-machine-meter span { width: 2.8em; }
+.cuttle-machine-meter i {
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--bg-tertiary);
+    overflow: hidden;
+}
+.cuttle-machine-meter u {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent-color);
+}
+.cuttle-machine-eta {
+    margin-top: 3px;
+    font-weight: 600;
+    min-height: 1.2em;
+}
+.cuttle-machine-rest { flex-wrap: wrap; }
+.cuttle-machine-rest .cuttle-button {
+    width: auto;
+    flex: none;
+    min-height: 0;
+    padding: 4px 12px;
+    font-size: 0.85em;
+    font-weight: 500;
+}
+.cuttle-machine-details {
+    margin-top: 8px;
+    font-size: 0.85em;
+    color: var(--text-secondary);
+}
+.cuttle-machine-details summary { cursor: pointer; color: var(--text-tertiary); }
+.cuttle-machine-detail-rows {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 12px;
+    margin: 6px 0;
+}
+.cuttle-machine-detail-rows b { font-weight: 500; color: var(--text-primary); }
+.cuttle-machine-details .cuttle-action-form-desc { white-space: pre-line; margin: 6px 0 0; }

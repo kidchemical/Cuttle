@@ -355,6 +355,9 @@ def normalize_action_form_spec(
     watch = _normalize_watch(spec.get("watch"))
     if watch:
         out["watch"] = watch
+    machines = _normalize_machines(spec.get("machines"), {str(o.get("id")) for o in options})
+    if machines:
+        out["machines"] = machines
     from api.flask_restart import canonicalize_restart_form
     return canonicalize_restart_form(out)
 
@@ -444,6 +447,46 @@ def merge_watch_snapshot_into_spec(
     )
     if should_lock:
         out["locked"] = True
+    return out
+
+
+MACHINE_STATES = ("free", "using", "busy", "full", "offline")
+
+
+def _normalize_machines(raw: Any, option_ids: set) -> List[Dict[str, Any]]:
+    """Machine tiles for a placement card (``api.device_workers.runs.plan``).
+
+    Each tile is display data plus the id of the card option it picks; a tile
+    naming no existing option renders unclickable."""
+    if not isinstance(raw, list):
+        return []
+
+    def _mb(v: Any) -> Optional[int]:
+        try:
+            return max(0, int(v)) if v is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    out = []
+    for m in raw[:8]:
+        if not isinstance(m, dict) or not str(m.get("name") or "").strip():
+            continue
+        state = str(m.get("state") or "").strip().lower()
+        option = str(m.get("option") or "").strip()
+        try:
+            eta = max(0, int(m["eta_s"])) if m.get("eta_s") is not None else None
+        except (TypeError, ValueError):
+            eta = None
+        out.append({
+            "name": str(m["name"]).strip()[:40],
+            "state": state if state in MACHINE_STATES else "busy",
+            "status": str(m.get("status") or "").strip()[:40],
+            "ram_used_mb": _mb(m.get("ram_used_mb")), "ram_total_mb": _mb(m.get("ram_total_mb")),
+            "vram_used_mb": _mb(m.get("vram_used_mb")), "vram_total_mb": _mb(m.get("vram_total_mb")),
+            "eta_s": eta,
+            "detail": str(m.get("detail") or "").strip()[:240],
+            "option": option if option in option_ids else "",
+        })
     return out
 
 

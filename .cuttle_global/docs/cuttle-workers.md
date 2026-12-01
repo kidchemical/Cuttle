@@ -4,7 +4,10 @@ LAN **device worker** mesh: host coordinates; machines claim allowlisted jobs.
 
 Canonical design: `docs/guides/CUTTLE_WORKERS.md` (under the Cuttle install).
 Install-local LAN / SSH / hostname notes: `<home>/personal/docs/cuttle-workers.md`.
-Ad-hoc commands on another machine → `remote-access.md` (the user's own SSH tool), not mesh shell.
+Long work that has a mesh job type (Blender renders, ComfyUI graphs, allowlisted recipes) → a **run**
+(`run-plan`, below): its card shows each machine's load and lets the user pick where it runs. Do not
+start it over SSH instead. Quick ad-hoc commands on another machine → `remote-access.md` (the user's
+own SSH tool), not mesh shell.
 
 ## When to use (intent)
 
@@ -247,8 +250,8 @@ them) goes through a **run**, not a hand-written runner, poll loop or `watch-uni
    measured on past runs of the same workload and says so in the form. A ComfyUI job only goes to a worker
    where ComfyUI is running, unless `params.start_recipe` can start it.
 2. `PYTHONPATH=src .venv/bin/python -m api.device_workers.cli run-plan --spec run.json` → paste its `card`
-   (approval form: per-worker fit with what is using the memory, offline machines, ETA, reservations) and end
-   the turn. Never submit without the user's pick.
+   verbatim (one tile per machine: status, RAM/VRAM, time to finish there; folded details) and end the turn.
+   Never submit without the user's pick.
 3. The pick runs `workers.run`; its result carries the watch `card` — post it. The host refreshes the card from
    heartbeats and resumes the chat **once** when every job has ended. Do not poll, sleep or re-check.
 4. If nothing can place the run for `ask_after_s` (default 10 min), the chat is resumed with a form Cuttle
