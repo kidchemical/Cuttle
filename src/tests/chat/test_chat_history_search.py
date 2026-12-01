@@ -176,8 +176,8 @@ def test_history_js_hard_gates_full_list_paint_while_searching():
 def test_history_grouping_moved_to_view_and_panel():
     """Slice 3A commit 3: project grouping + subagent nesting split owners.
 
-    Pure algorithms/templates live in chat_history_view.js; persisted
-    collapse/expand prefs, reveal counts, DOM toggles and the grouped repaint
+    Pure algorithms/templates live in chat_history_view.js. Project collapse
+    prefs, per-open group expansion, reveal counts, DOM toggles and repaint
     live in chat_history_panel.js. The page forwards the window inline names.
     """
     view = VIEW_JS.read_text(encoding="utf-8")
@@ -198,7 +198,7 @@ def test_history_grouping_moved_to_view_and_panel():
         "function toggleHistorySubagentGroup(",
         "function paintHistoryEntries(",
         "function readHistoryProjectCollapsePrefs(",
-        "function readHistorySubagentExpandPrefs(",
+        "function isSubagentGroupExpanded(",
         "isProjectSectionExpanded: isHistoryProjectSectionExpanded",
     ):
         assert fn in panel, fn

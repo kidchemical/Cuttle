@@ -21,7 +21,7 @@
    grouping and subagent nesting also split there: the pure algorithms and
    templates (`nestHistoryEntries`, `renderHistoryGroupBody`,
    `groupSessionsByProject`, `historySubagentToggleTitle`, …) live in the
-   view, while THIS controller owns persisted collapse/expand prefs,
+   view, while THIS controller owns project collapse prefs and per-open group expansion,
    per-project reveal counts, DOM toggles and the grouped repaint. Attention
    projection remains a page/attention owner (commit 4) and is injected here
    as narrow capabilities.
@@ -37,7 +37,7 @@
    `isRenameModalOpen`, `setupModals`, plus the grouping/nesting surface
    `isProjectSectionExpanded`, `revealMore`, `collapseReveal`,
    `toggleProjectCollapse`, `toggleSubagentGroup`,
-   `applyHistorySubagentExpandState`, `syncHistorySubagentAttention`,
+   `clearGroupReveals`, `syncHistorySubagentAttention`,
    `historySubagentGroupOwnedBy`, `paintEntries`. The page keeps the
    `window.*` inline-handler names as thin forwarders and routes
    history-refresh call sites through this controller.
@@ -59,7 +59,7 @@
            syncHistoryUnreadIndicators,
            refreshLocalOpenPanes,
            buildSessionMenuHTML, refreshGitPushMenuMode,
-           closeChatChromeMenu,
+           closeChatChromeMenu, markGroupAttention, toast,
            getChatSessionDisplayTitle, fetchWithTimeout,
            currentSessionId, sessionIdsEqual, toAuthDbSessionId,
            deleteChatSession, persistRenamedTitle,
@@ -86,6 +86,7 @@
         let historySearchLiveQuery = '';
         // Last displayed search wave, reused only for explicit group reveal/collapse.
         let repaintHistorySearch = null;
+        let expandMatchingGroups = false;
 
         let historySearchSeq = 0;
         let historySearchTimer = null;
@@ -177,10 +178,25 @@
 
             const actions = item.querySelector('.chat-actions');
             const includeRename = !!(actions && actions.getAttribute('data-include-rename') === '1');
+            const group = deps.isAuthMode() ? view.historyGroupSessions(
+                deps.getAuthSessions().filter((s) => !deps.isChatSessionDeleted(s.id)),
+                deps.toAuthDbSessionId(sessionId),
+            ) : [];
             const menu = historyItemOverflowMenuEl();
             menu.innerHTML = deps.buildSessionMenuHTML(sessionId, {
                 includeRename,
                 includeDelete: true,
+                hasHistoryGroup: group.length > 0,
+            });
+            menu.querySelectorAll('[data-history-group-attention]').forEach((action) => {
+                action.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const unread = action.dataset.historyGroupAttention === 'unread';
+                    closeHistoryItemMenu();
+                    const saved = await deps.markGroupAttention(group, unread);
+                    deps.toast(saved ? (unread ? 'Marked all as unread' : 'Marked all as read')
+                        : 'Some chat statuses are still pending', saved ? 'info' : 'warning');
+                });
             });
             menu.hidden = false;
             positionHistoryItemMenu(btn, menu);
@@ -1288,6 +1304,7 @@
             if (!searchTerm && !filtersOn) {
                 historySearchSeq += 1;
                 historySearchLiveQuery = '';
+                expandMatchingGroups = false;
                 // Keep the slash filter palette open while the user is composing /project|/agent.
                 if (!composingSlash) hideHistorySlashPalette();
                 loadChatHistory();
@@ -1295,6 +1312,7 @@
             }
 
             historySearchLiveQuery = searchTerm || '__filters__';
+            expandMatchingGroups = true;
             const seq = ++historySearchSeq;
 
             if (deps.isAuthMode()) {
@@ -1514,15 +1532,15 @@
 
         // ---- Project grouping + subagent nesting --------------------------
         // Pure algorithms/templates live in chat_history_view.js
-        // (CuttleChatHistoryView). This controller owns persisted collapse/
-        // expand prefs, per-project reveal counts, DOM toggles and the grouped
-        // list repaint; project resolution and session identity are injected.
+        // (CuttleChatHistoryView). This controller owns persisted project
+        // preferences, per-open group expansion and reveal counts, DOM toggles,
+        // and the grouped repaint. Project resolution and session identity are injected.
         const HISTORY_GROUP_PREVIEW_LIMIT = view.HISTORY_GROUP_PREVIEW_LIMIT;
         const HISTORY_GROUP_PAGE_SIZE = view.HISTORY_GROUP_PAGE_SIZE;
         const HISTORY_PROJECT_COLLAPSE_KEY = 'cuttle.historyProjectCollapse';
-        const HISTORY_SUBAGENT_EXPAND_KEY = 'cuttle.historySubagentExpand';
         /** projectKey → how many chats currently revealed (at least PREVIEW). */
         const historyGroupVisibleCount = new Map();
+        const subagentGroupExpansion = new Map();
 
         function readHistoryProjectCollapsePrefs() {
             try {
@@ -1537,22 +1555,6 @@
         function writeHistoryProjectCollapsePrefs(map) {
             try {
                 storage.setItem(HISTORY_PROJECT_COLLAPSE_KEY, JSON.stringify(map || {}));
-            } catch (_) {}
-        }
-
-        function readHistorySubagentExpandPrefs() {
-            try {
-                const raw = storage.getItem(HISTORY_SUBAGENT_EXPAND_KEY);
-                const parsed = raw ? JSON.parse(raw) : {};
-                return parsed && typeof parsed === 'object' ? parsed : {};
-            } catch (_) {
-                return {};
-            }
-        }
-
-        function writeHistorySubagentExpandPrefs(map) {
-            try {
-                storage.setItem(HISTORY_SUBAGENT_EXPAND_KEY, JSON.stringify(map || {}));
             } catch (_) {}
         }
 
@@ -1583,9 +1585,8 @@
         function renderHistoryGroupBody(group, renderEntry) {
             return view.renderHistoryGroupBody(group, renderEntry, {
                 getVisibleLimit: getHistoryGroupVisibleLimit,
-                searchActive: historySearchQueryActive(),
+                isSubagentGroupExpanded,
                 currentSessionId: deps.currentSessionId(),
-                prefs: readHistorySubagentExpandPrefs(),
                 sessionIdsEqual: deps.sessionIdsEqual,
                 escapeHtml: escapeHtml,
             });
@@ -1597,9 +1598,12 @@
             if (!repaintIfSearchActive()) reloadHistoryListKeepingSearch();
         }
 
-        /** Drop "Show N more" reveals; each panel open starts fresh. */
+        /** Drop pagination and expansion choices for the next opening. */
         function clearHistoryGroupReveals() {
             historyGroupVisibleCount.clear();
+            subagentGroupExpansion.clear();
+            expandMatchingGroups = false;
+            applyHistorySubagentExpandState();
         }
 
         function revealMoreHistoryGroup(event) {
@@ -1668,15 +1672,6 @@
             return group;
         }
 
-        function historySubagentGroupContainsCurrent(group) {
-            if (!group || deps.currentSessionId() == null) return false;
-            const kids = group.querySelectorAll('.history-subagent-children .chat-history-item');
-            for (let i = 0; i < kids.length; i++) {
-                if (deps.sessionIdsEqual(kids[i].dataset.sessionId, deps.currentSessionId())) return true;
-            }
-            return false;
-        }
-
         function syncHistorySubagentAttention() {
             doc.querySelectorAll('.history-subagent-group').forEach((group) => {
                 const items = group.querySelectorAll('.history-subagent-children .chat-history-item');
@@ -1705,52 +1700,18 @@
             });
         }
 
-        /* Chat whose enclosing groups were last revealed. Navigating into a chat
-           clears an explicit "collapsed" on its ancestors once, so it is visible;
-           after that the user's collapse click wins again. */
-        let revealedForSession = null;
-
-        function revealCurrentSubagentGroups(prefs) {
-            const current = deps.currentSessionId();
-            if (current == null || current === '') {
-                revealedForSession = null;
-                return false;
-            }
-            if (revealedForSession != null && deps.sessionIdsEqual(revealedForSession, current)) return false;
-            const rows = doc.querySelectorAll('#chatHistory .chat-history-item');
-            let listed = false;
-            for (let i = 0; i < rows.length && !listed; i++) {
-                if (deps.sessionIdsEqual(rows[i].dataset.sessionId, current)) listed = true;
-            }
-            if (!listed) return false; // list not painted yet: reveal on a later pass
-            revealedForSession = current;
-            let changed = false;
-            doc.querySelectorAll('.history-subagent-group').forEach((group) => {
-                const pid = group.getAttribute('data-parent-session-id') || '';
-                if (prefs[pid] === 'collapsed' && historySubagentGroupContainsCurrent(group)) {
-                    delete prefs[pid];
-                    changed = true;
-                }
-            });
-            if (changed) writeHistorySubagentExpandPrefs(prefs);
-            return changed;
+        function isSubagentGroupExpanded(parentId) {
+            return subagentGroupExpansion.get(parentId) ?? expandMatchingGroups;
         }
 
         function applyHistorySubagentExpandState() {
-            const searchActive = historySearchQueryActive();
-            const prefs = readHistorySubagentExpandPrefs();
-            revealCurrentSubagentGroups(prefs);
             doc.querySelectorAll('.history-subagent-group').forEach((group) => {
-                const pid = group.getAttribute('data-parent-session-id') || '';
-                const force = prefs[pid] !== 'collapsed' && historySubagentGroupContainsCurrent(group);
-                const expanded = searchActive || force || prefs[pid] === 'expanded';
+                const expanded = isSubagentGroupExpanded(group.dataset.parentSessionId);
                 group.classList.toggle('is-collapsed', !expanded);
-                if (force) group.setAttribute('data-force-expanded', '1');
-                else group.removeAttribute('data-force-expanded');
                 const countEl = group.querySelector(':scope > .chat-history-item [data-child-count]');
                 const count = countEl ? (Number(countEl.getAttribute('data-child-count')) || 0) : 0;
                 const supervised = countEl ? (Number(countEl.getAttribute('data-supervised-count')) || 0) : 0;
-                const title = view.historySubagentToggleTitle(count, expanded, force, supervised);
+                const title = view.historySubagentToggleTitle(count, expanded, supervised);
                 group.querySelectorAll(':scope > .chat-history-item .history-subagent-toggle, :scope > .chat-history-item .history-subagent-count-badge').forEach((el) => {
                     el.title = title;
                     el.setAttribute('aria-label', title);
@@ -1762,14 +1723,6 @@
             syncHistorySubagentAttention();
         }
 
-        function setHistorySubagentGroupExpanded(parentId, expanded) {
-            if (parentId == null || parentId === '') return;
-            const prefs = readHistorySubagentExpandPrefs();
-            prefs[String(parentId)] = expanded ? 'expanded' : 'collapsed';
-            writeHistorySubagentExpandPrefs(prefs);
-            applyHistorySubagentExpandState();
-        }
-
         function toggleHistorySubagentGroup(sessionId, event) {
             if (event) {
                 event.stopPropagation();
@@ -1778,8 +1731,8 @@
             closeHistoryItemMenu();
             const group = historySubagentGroupOwnedBy(sessionId);
             if (!group) return;
-            const expand = group.classList.contains('is-collapsed');
-            setHistorySubagentGroupExpanded(group.getAttribute('data-parent-session-id') || sessionId, expand);
+            subagentGroupExpansion.set(group.dataset.parentSessionId, group.classList.contains('is-collapsed'));
+            applyHistorySubagentExpandState();
         }
 
         function paintHistoryEntries(entries, renderEntry, opts) {
@@ -1892,7 +1845,6 @@
             clearGroupReveals: clearHistoryGroupReveals,
             toggleProjectCollapse: toggleHistoryProjectCollapse,
             toggleSubagentGroup: toggleHistorySubagentGroup,
-            applyHistorySubagentExpandState: applyHistorySubagentExpandState,
             syncHistorySubagentAttention: syncHistorySubagentAttention,
             historySubagentGroupOwnedBy: historySubagentGroupOwnedBy,
             paintEntries: paintHistoryEntries,

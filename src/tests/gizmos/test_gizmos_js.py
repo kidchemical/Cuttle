@@ -122,7 +122,10 @@ out.apiCredit = {key: M.dataKey(clG), plainKey: M.dataKey({...clG, config: {agen
   detail: M.renderDetailHtml(clG, clData, now).includes('API credit: $12.00 of $200'),
   apiKey: M.dataKey({...clG, config: {agent: 'claude', billing: 'api'}}),
   currentKey: M.dataKey({...clG, config: {agent: 'claude', billing: 'current', api_credit: true}}),
-  codexKey: M.dataKey({...clG, config: {agent: 'codex', billing: 'api'}}),
+  cursorKey: M.dataKey({...clG, config: {agent: 'cursor', billing: 'api'}}),
+  cursorApiLabel: M.billingLabel('api', {api_label: 'API'}),
+  hasBilling: [M.agentHasBilling([{agent: 'cursor', billing: true}, {agent: 'codex', billing: false}], 'cursor'),
+    M.agentHasBilling([{agent: 'codex', billing: false}], 'codex')],
   currentTip: M.renderDetailHtml(clG, {...clData, billing: {view: 'current', shown: 'api'}}, now)
     .includes('Current mode: showing API credit')};
 const uncapped = {...clData, windows: [{id: 'api_credit', label: 'Cuttle API spend', used_percent: null,
@@ -642,7 +645,9 @@ def test_claude_meter_api_credit_row(harness):
     # Legacy api_credit=true reads as the "both" billing view.
     assert a["key"] == "usage:claude+both" and a["plainKey"] == "usage:claude"
     assert a["apiKey"] == "usage:claude+api" and a["currentKey"] == "usage:claude+current"
-    assert a["codexKey"] == "usage:codex" and a["currentTip"]
+    # Any agent with an API side keys its view (the server strips billing from the rest).
+    assert a["cursorKey"] == "usage:cursor+api" and a["currentTip"]
+    assert a["cursorApiLabel"] == "API" and a["hasBilling"] == [True, False]
     assert a["picked"] == "api_credit" and a["pinned"] == "weekly"
     assert a["rowText"] and a["detail"]
     assert harness["uncapped"] == {"value": "$202.00 spent by Cuttle this month", "noBar": True,

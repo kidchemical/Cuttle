@@ -282,19 +282,26 @@
         }
         if (sessionId == null || sessionId === '') return;
         markChatSessionUnread(sessionId, {manual: true});
-        if (session.current() != null && sessionIdsEqual(session.current(), sessionId)) {
-            _manualUnreadHoldId = String(sessionId);
-            // Title green dot until click/type; prefs flag survives leave → reopen.
-            chatNeedsAck = true;
-            chatViewportActivated = false;
-            syncChatAttentionIndicators();
-        }
+        applyManualSessionAttention(sessionId, true);
         syncHistoryUnreadIndicators();
         closeAllSessionMenus();
         try {
             const toast = window.showToast;
             if (typeof toast === 'function') toast('Marked as unread', 'info');
         } catch (_) {}
+    }
+
+    function applyManualSessionAttention(sessionId, unread) {
+        if (!sessionIdsEqual(session.current(), sessionId)) return;
+        _manualUnreadHoldId = unread ? String(sessionId) : null;
+        if (!unread) {
+            resetChatAttentionState();
+            return;
+        }
+        // Title green dot until click/type; prefs flag survives leave → reopen.
+        chatNeedsAck = true;
+        chatViewportActivated = false;
+        syncChatAttentionIndicators();
     }
 
     function markCurrentSessionUnreadFromMenu(event) {
@@ -1663,6 +1670,7 @@
         syncSubagentAttention: () => historyPanel.syncHistorySubagentAttention(),
         scheduleBroadcast: () => scheduleChatActivityBroadcast(),
         currentSessionId: () => session.current(),
+        applyManualSessionAttention,
         attentionPrefsFor,
         attentionActive: () => chatAttentionActive(),
         attentionIsError: () => chatAttentionIsError,
@@ -3895,6 +3903,8 @@
         historyLayout: historyDisplay.layout,
         // Row menu + modal orchestration capabilities.
         buildSessionMenuHTML: sessionMenu.html,
+        markGroupAttention: serverAttention.markGroup,
+        toast: (msg, kind) => window.showToast?.(msg, kind),
         refreshGitPushMenuMode: gitPush.refreshMenuMode,
         closeChatChromeMenu: sessionMenu.close,
         getChatSessionDisplayTitle,
@@ -6688,7 +6698,7 @@
         if (window.CuttleTooltips && typeof window.CuttleTooltips.hide === 'function') {
             window.CuttleTooltips.hide();
         }
-        // Don't keep "Show N more" reveals across open/close — each open starts fresh.
+        // Each opening starts with collapsed parent groups and default paging.
         historyPanel.clearGroupReveals();
         const panel = getChatHistoryPanel();
         const overlay = document.getElementById('chatHistoryPanelOverlay');
@@ -7283,7 +7293,6 @@
                 _restorePendingAttachments: _restorePendingAttachments,
                 restoreComposerDraft: restoreComposerDraft,
                 markChatSessionRead: markChatSessionRead,
-                applyHistorySubagentExpandState: () => historyPanel.applyHistorySubagentExpandState(),
                 syncHistoryUnreadIndicators: syncHistoryUnreadIndicators,
                 syncChatAttentionIndicators: syncChatAttentionIndicators,
                 setupChatHistoryLazyLoad: setupChatHistoryLazyLoad,
@@ -7337,7 +7346,6 @@
                 transcriptNav: transcriptNav,
                 releaseManualUnreadHoldIfLeaving: releaseManualUnreadHoldIfLeaving,
                 adoptFollowupQueue: adoptFollowupQueue,
-                applyHistorySubagentExpandState: () => historyPanel.applyHistorySubagentExpandState(),
                 applySessionIdentity: applySessionIdentity,
                 setCurrentProject: assignChatProject,
                 setHubLiveStatusCache: function (v) { hubLiveStatusCache = v; },

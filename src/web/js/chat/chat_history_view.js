@@ -62,8 +62,9 @@
             if (!st.downAt) return;
             st.downAt = 0;
             const next = st.pending;
-            st.pending = null;
-            if (next) win.setTimeout(() => paint(container, next.html, next.enhance), 0);
+            if (next) win.setTimeout(() => {
+                if (st.pending === next) paint(container, next.html, next.enhance);
+            }, 0);
         };
         win.addEventListener('pointerup', release, true);
         win.addEventListener('pointercancel', release, true);
@@ -71,17 +72,17 @@
     }
 
     function paint(container, html, enhance) {
-        // Compare source markup, since tooltips and live indicators modify DOM.
-        if (rendered.get(container) === html) {
-            if (enhance) enhance();
-            return;
-        }
         const press = pressState(container);
         if (press.downAt && Date.now() - press.downAt < PRESS_HOLD_MS) {
             press.pending = { html, enhance };
             return;
         }
         press.pending = null;
+        // Compare source markup, since tooltips and live indicators modify DOM.
+        if (rendered.get(container) === html) {
+            if (enhance) enhance();
+            return;
+        }
         preserveScroll(container, () => {
             container.innerHTML = html;
             rendered.set(container, html);
@@ -103,6 +104,7 @@
             starOutline: '<svg class="chat-star-menu-icon chat-star-menu-icon--outline" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8 6.7 19.6l1-5.8-4.2-4.1 5.9-.9L12 3.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
             starFilled: '<svg class="chat-star-menu-icon chat-star-menu-icon--filled" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8 6.7 19.6l1-5.8-4.2-4.1 5.9-.9L12 3.5z"/></svg>',
             unread: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor" opacity="0.9"/><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6" opacity="0.45"/></svg>',
+            read: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
             gitPush: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
             voice: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 10v2a7 7 0 0 1-14 0v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="19" x2="12" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="23" x2="16" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
             subagents: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="2.2" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="2.2" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="12" r="2.2" stroke="currentColor" stroke-width="2"/><path d="M8.3 7.2c2.1 2 2.1 7.6 0 9.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.4 12H15.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -255,7 +257,6 @@
             const childCount = Math.max(0, Number(itemOpts.subagentChildCount) || 0);
             const supervisedCount = Math.min(childCount, Math.max(0, Number(itemOpts.supervisedChildCount) || 0));
             const subExpanded = !!itemOpts.subagentExpanded;
-            const subForce = !!itemOpts.subagentForceExpanded;
             const subagentClass = (origin === 'subagent' || parentId) ? ' is-subagent' : '';
             const hasSubagentsClass = childCount > 0 ? ' has-subagents' : '';
             const handle = (id) => 'CH-' + String(id).padStart(6, '0');
@@ -302,7 +303,7 @@
                 <span class="history-msg-count">${count}</span>
                </span>`
                 : '';
-            const subToggleTitle = ctx.historySubagentToggleTitle(childCount, subExpanded, subForce, supervisedCount);
+            const subToggleTitle = ctx.historySubagentToggleTitle(childCount, subExpanded, supervisedCount);
             const subCountBadge = childCount > 0
                 ? `<button type="button" class="history-subagent-count-badge" data-child-count="${childCount}" data-supervised-count="${supervisedCount}" title="${escapeHtml(subToggleTitle)}" aria-label="${escapeHtml(subToggleTitle)}" onclick="window.toggleHistorySubagentGroup('${sid}', event)">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><circle cx="18" cy="12" r="2.4"/><path d="M8.4 7.2c2.2 2 2.2 7.6 0 9.6"/><path d="M8.5 12H15.5"/></svg>
@@ -551,6 +552,21 @@
         return { roots, childrenByParent, byId, parentOf, relationOf };
     }
 
+    /** The parent and its descendants, including entries hidden by paging or search. */
+    function historyGroupSessions(sessions, parentId) {
+        const entries = sessions.map((session) => ({ sessionId: session.id, serverSession: session }));
+        const nested = nestHistoryEntries(entries);
+        const key = String(parentId);
+        if (!nested.childrenByParent.has(key)) return [];
+        const group = [nested.byId.get(key)];
+        for (let i = 0; i < group.length; i++) {
+            for (const child of nested.childrenByParent.get(String(group[i].sessionId)) || []) {
+                group.push(child);
+            }
+        }
+        return group.map((entry) => entry.serverSession);
+    }
+
     function nestedParentId(nested, entry) {
         if (nested && nested.parentOf && entry && entry.sessionId != null) {
             return nested.parentOf.get(String(entry.sessionId)) || '';
@@ -574,32 +590,6 @@
             cur = pid;
         }
         return ids;
-    }
-
-    /**
-     * Expanded when searching, when the user expanded it, or when it holds the
-     * current chat — unless the user explicitly collapsed it (an explicit
-     * collapse always wins; the panel clears it once when you navigate in).
-     */
-    function isHistorySubagentGroupExpanded(parentId, nested, opts) {
-        opts = opts || {};
-        const pid = String(parentId || '');
-        if (!pid) return false;
-        if (opts.searchActive) return true;
-        const prefs = opts.prefs || {};
-        if (prefs[pid] === 'collapsed') return false;
-        const current = opts.currentSessionId;
-        if (current != null && current !== '') {
-            const eq = (typeof opts.sessionIdsEqual === 'function')
-                ? opts.sessionIdsEqual
-                : function (a, b) { return String(a) === String(b); };
-            const ancestors = historySessionAncestorIds(current, nested, opts);
-            for (let i = 0; i < ancestors.length; i++) {
-                if (ancestors[i] === pid) return true;
-                if (eq(ancestors[i], pid)) return true;
-            }
-        }
-        return prefs[pid] === 'expanded';
     }
 
     function visibleHistoryRoots(nested, visibleLimit, opts) {
@@ -660,9 +650,8 @@
         return n === 1 ? 'sub-agent' : 'sub-agents';
     }
 
-    /** `supervised` of the `count` children are supervised chats, the rest sub-agents.
-        `force` (group holds the current chat) is informational only. */
-    function historySubagentToggleTitle(count, expanded, force, supervised) {
+    /** `supervised` of the `count` children are supervised chats, the rest sub-agents. */
+    function historySubagentToggleTitle(count, expanded, supervised = 0) {
         const n = Math.max(0, Number(count) || 0);
         const sup = Math.min(n, Math.max(0, Number(supervised) || 0));
         const subs = n - sup;
@@ -674,9 +663,8 @@
 
     /**
      * Render a project group's nested tree and visible roots. Pure: the panel
-     * injects the reveal limit resolver, the active-search flag, persisted
-     * expansion prefs and session-id equality.
-     * opts: { getVisibleLimit, searchActive, currentSessionId, prefs,
+     * injects the reveal limit and expansion resolvers and session-id equality.
+     * opts: { getVisibleLimit, isSubagentGroupExpanded, currentSessionId,
      *         sessionIdsEqual }
      */
     function renderHistoryGroupBody(group, renderEntry, opts) {
@@ -692,35 +680,15 @@
             currentSessionId: opts.currentSessionId,
             sessionIdsEqual: opts.sessionIdsEqual,
         });
-        const searchActive = !!opts.searchActive;
-        const prefs = opts.prefs || {};
-
         function renderTree(entry) {
             const pid = String(entry && entry.sessionId != null ? entry.sessionId : '');
             const kids = nested.childrenByParent.get(pid) || [];
-            const expanded = kids.length
-                ? isHistorySubagentGroupExpanded(pid, nested, {
-                    searchActive: searchActive,
-                    currentSessionId: opts.currentSessionId,
-                    prefs: prefs,
-                    sessionIdsEqual: opts.sessionIdsEqual,
-                })
-                : false;
-            const force = !!(kids.length && prefs[pid] !== 'collapsed' && opts.currentSessionId != null
-                && historySessionAncestorIds(opts.currentSessionId, nested, {
-                    sessionIdsEqual: opts.sessionIdsEqual,
-                }).some((id) => {
-                    if (id === pid) return true;
-                    return typeof opts.sessionIdsEqual === 'function'
-                        ? opts.sessionIdsEqual(id, pid)
-                        : String(id) === String(pid);
-                }));
+            const expanded = kids.length > 0 && !!opts.isSubagentGroupExpanded?.(pid);
             const supervisedKids = kids.filter((k) => nested.relationOf.get(String(k.sessionId)) === 'supervised').length;
             const itemHtml = renderEntry(entry, {
                 subagentChildCount: kids.length,
                 supervisedChildCount: supervisedKids,
                 subagentExpanded: expanded,
-                subagentForceExpanded: force,
                 treeRelation: nested.relationOf.get(pid) || '',
             });
             if (!kids.length) return itemHtml;
@@ -728,7 +696,6 @@
             let html = '<div class="history-subagent-group'
                 + (expanded ? '' : ' is-collapsed')
                 + '" data-parent-session-id="' + safePid + '"'
-                + (force ? ' data-force-expanded="1"' : '')
                 + '>';
             html += itemHtml;
             html += '<div class="history-subagent-children" id="history-subagents-'
@@ -871,8 +838,8 @@
         historyEntrySupervisorId,
         historyLookupNestedEntry,
         nestHistoryEntries,
+        historyGroupSessions,
         historySessionAncestorIds,
-        isHistorySubagentGroupExpanded,
         visibleHistoryRoots,
         visibleHistoryChildren,
         historySubagentRevealKey,

@@ -13,6 +13,7 @@
  *   doc, escapeHtmlInline, sessionIdsEqual, openPaneSnapshot,
  *   sessionObjFor(sid), attentionKindFor(sid, sessionObj),
  *   syncSubagentAttention(), scheduleBroadcast(), currentSessionId(),
+ *   applyManualSessionAttention(sid, unread),
  *   attentionPrefsFor(sid), attentionActive(), attentionIsError(),
  *   hasActiveFollowup(sid), hasPausedFollowup(sid). */
 (function (root) {
@@ -70,6 +71,18 @@
             });
             writes.set(key, write);
             return write;
+        }
+
+        async function markGroup(sessions, unread) {
+            const pendingWrites = sessions.map(({ id, attention }) => {
+                accept(id, attention);
+                // A later reply must still count as unread, including on retry.
+                const through = snapshots.get(String(id))?.reply_id || 0;
+                host.applyManualSessionAttention?.(id, unread);
+                return mark(id, unread ? { unread: true } : { through_id: through });
+            });
+            syncHistoryUnreadIndicators();
+            return (await Promise.all(pendingWrites)).every(Boolean);
         }
 
         /* ---------- history / title DOM projection ---------- */
@@ -424,7 +437,7 @@
         }
 
         return {
-            get, accept, mark, flush,
+            get, accept, mark, flush, markGroup,
             historyUnreadIconHTML, historyQueuedIconHTML, historyPausedIconHTML,
             historyRunningIconHTML, historyBackgroundIconHTML, historyAttentionIconHTML,
             sessionHasBackgroundWork,

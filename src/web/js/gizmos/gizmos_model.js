@@ -70,15 +70,26 @@
         if (!gizmo) return '';
         if (gizmo.type === 'usage_meter') {
             const cfg = gizmo.config || {};
-            const view = cfg.agent === 'claude' ? claudeBilling(cfg) : 'subscription';
+            const view = claudeBilling(cfg);
             return 'usage:' + String(cfg.agent || '') + (view === 'subscription' ? '' : '+' + view);
         }
         return 'gizmo:' + gizmo.id;
     }
 
-    /** What a Claude meter shows; stored configs may carry the old api_credit flag. */
+    /** What a meter with an API side (Claude, Cursor) shows; stored Claude
+     *  configs may carry the old api_credit flag. */
     const BILLING_VIEWS = ['subscription', 'api', 'both', 'current'];
     const BILLING_LABELS = { subscription: 'Subscription', api: 'API credit', both: 'Both', current: 'Current mode' };
+    /** True when this agent's meter can pick a billing view (usage_meter options.agents[].billing). */
+    function agentHasBilling(agents, agent) {
+        const row = (agents || []).find(a => a && a.agent === agent);
+        return row ? !!row.billing : agent === 'claude';
+    }
+    /** The agent's own name for its API side (Claude: "API credit", Cursor: "API"). */
+    function billingLabel(view, billing) {
+        if (view === 'api' && billing && billing.api_label) return billing.api_label;
+        return BILLING_LABELS[view] || view;
+    }
     function claudeBilling(cfg) {
         const v = String((cfg && cfg.billing) || '');
         if (BILLING_VIEWS.includes(v)) return v;
@@ -331,7 +342,7 @@
         if (extras.note) lines.push(extras.note);
         if (extras.api_credit) lines.push('API credit: ' + extras.api_credit);
         const b = model.billing;
-        if (b && b.view === 'current') lines.push('Current mode: showing ' + (b.shown === 'api' ? 'API credit' : 'the subscription'));
+        if (b && b.view === 'current') lines.push('Current mode: showing ' + (b.shown === 'api' ? billingLabel('api', b) : 'the subscription'));
         if (model.notifyArmed) lines.push('Will notify when this account unblocks.');
         if (model.updatedAt) {
             lines.push('Updated ' + new Date(model.updatedAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
@@ -402,7 +413,7 @@
     }
 
     const api = {
-        DOCKS, DOCK_LABELS, SIZES, SIZE_LABELS, sizeOf, BILLING_VIEWS, BILLING_LABELS, claudeBilling, escape, clampPct, formatDuration, relative, absolute, toneFor,
+        DOCKS, DOCK_LABELS, SIZES, SIZE_LABELS, sizeOf, BILLING_VIEWS, BILLING_LABELS, billingLabel, agentHasBilling, claudeBilling, escape, clampPct, formatDuration, relative, absolute, toneFor,
         pickWindow, dataKey, meterModel, tooltipText, renderGizmoHtml, renderDetailHtml, detailInfoLines,
         effectiveDock, sortForDock, orderBetween, compactValue,
     };

@@ -99,35 +99,36 @@ def _usage_config(raw: Dict[str, Any], existing: Optional[Dict[str, Any]] = None
            "metric": metric, "notify_on_unblock": notify}
     if size != "regular":
         out["size"] = size
-    if agent == "claude":
-        # Claude Code only: subscription, API credit, both, or the active side.
+    if usage.has_billing(agent):
+        # Agents with an API side: subscription, API, both, or the active side.
         billing = str(raw.get("billing") or "").strip().lower()
-        if not billing and "api_credit" in raw:  # legacy checkbox
+        if not billing and "api_credit" in raw:  # legacy Claude checkbox
             billing = "both" if _truthy(raw.get("api_credit")) else "subscription"
-        billing = billing or _claude_billing(base)
-        if billing not in CLAUDE_BILLING_VIEWS:
-            raise ValueError("billing must be one of: " + ", ".join(CLAUDE_BILLING_VIEWS))
+        billing = billing or (_billing(base) if base.get("agent") == agent else "subscription")
+        if billing not in BILLING_VIEWS:
+            raise ValueError("billing must be one of: " + ", ".join(BILLING_VIEWS))
         if billing != "subscription":
             out["billing"] = billing
     return out
 
 
-CLAUDE_BILLING_VIEWS = ("subscription", "api", "both", "current")
+BILLING_VIEWS = usage.BILLING_VIEWS
 
 
-def _claude_billing(config: Dict[str, Any]) -> str:
-    """A Claude meter's billing view; stored configs may carry the old ``api_credit`` flag."""
+def _billing(config: Dict[str, Any]) -> str:
+    """A meter's billing view; stored Claude configs may carry the old ``api_credit`` flag."""
     billing = str(config.get("billing") or "").strip().lower()
-    if billing in CLAUDE_BILLING_VIEWS:
+    if billing in BILLING_VIEWS:
         return billing
     return "both" if _truthy(config.get("api_credit")) else "subscription"
 
 
 def _usage_title(config: Dict[str, Any]) -> str:
     provider = usage.get_provider(config.get("agent"))
-    if config.get("agent") == "claude" and _claude_billing(config) == "api":
-        return "Claude API credit"
-    return f"{provider.label if provider else 'Agent'} usage"
+    label = provider.label if provider else "Agent"
+    if usage.has_billing(config.get("agent")) and _billing(config) == "api":
+        return "Claude API credit" if config.get("agent") == "claude" else f"{label} API"
+    return f"{label} usage"
 
 
 def _usage_data(config: Dict[str, Any], refresh: bool) -> Dict[str, Any]:
@@ -135,13 +136,15 @@ def _usage_data(config: Dict[str, Any], refresh: bool) -> Dict[str, Any]:
     if config.get("agent") == "claude":
         from api.agent_harness.agents.claude.api_fallback import claude_usage_view
 
-        snap = claude_usage_view(snap, _claude_billing(config))
+        snap = claude_usage_view(snap, _billing(config))
+    elif usage.has_billing(config.get("agent")):
+        snap = usage.billing_view(snap, _billing(config))
     return snap
 
 
 def _usage_options() -> Dict[str, Any]:
     return {"agents": usage.providers(), "show": list(USAGE_SHOW),
-            "metrics": list(USAGE_METRICS), "sizes": list(USAGE_SIZES), "billing": list(CLAUDE_BILLING_VIEWS)}
+            "metrics": list(USAGE_METRICS), "sizes": list(USAGE_SIZES), "billing": list(BILLING_VIEWS)}
 
 
 register_type(GizmoType(

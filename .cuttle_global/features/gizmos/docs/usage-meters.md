@@ -57,14 +57,20 @@ dollars, otherwise it falls back to `percent`), `size` (`regular` | `micro` |
 `pico` — footprint on the blade bar and float/pop-out: `regular` is the ring or
 card, `micro` a slim label · value over a thin horizontal bar, `pico` a
 two-letter tag and the bar only; the title bar pill ignores it),
-`notify_on_unblock` (bool, default off), and for `claude` only `billing`:
+`notify_on_unblock` (bool, default off), and `billing` for agents with an API
+side (`claude`, `cursor`; `usage_meter` options list it as `agents[].billing`):
 
-| `billing` | Shows |
-|---|---|
-| `subscription` (default) | the plan windows |
-| `api` | the API-credit row only (blocked once the monthly budget is spent) |
-| `both` | plan windows plus the API-credit row |
-| `current` | whichever side the default billing uses right now: API when billing is API first, or while the fallback covers an exhausted subscription |
+| `billing` | Claude shows | Cursor shows |
+|---|---|---|
+| `subscription` (default) | the plan windows | Total + Auto (the plan pool) |
+| `api` | the API-credit row only (blocked once the monthly budget is spent) | the API pool (named models) only |
+| `both` | plan windows plus the API-credit row | all three windows |
+| `current` | whichever side the default billing uses right now: API when billing is API first, or while the fallback covers an exhausted subscription | the pool the default Cursor model spends: Auto/Composer → plan, a named model → API |
+
+Cursor has no billing order to set (no "Bill first" row): both pools belong to
+the Cursor plan, and a spent API pool never marks the account blocked because
+Cursor keeps serving from bonus usage. A new agent gets the same views by
+registering its provider with `usage.BillingSides(api_windows=…, current=…)`.
 
 `current` follows the install default, not a chat's own Billing pin. The old
 `api_credit: true` flag reads as `both`.

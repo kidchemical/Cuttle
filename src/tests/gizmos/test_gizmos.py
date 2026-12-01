@@ -423,3 +423,38 @@ def test_cli_usage_and_errors(capsys, enabled):
     assert code == 2 and "JSON object" in out["error"]
     code, out = _cli(capsys, "move", "x")
     assert code == 2
+
+
+CURSOR_SNAP = {"agent": "cursor", "label": "Cursor", "plan": "Pro", "blocked": False, "extras": {},
+               "windows": [{"id": "total", "label": "Total", "used_percent": 24.0, "remaining_percent": 76.0, "reset_at": None},
+                           {"id": "auto", "label": "Auto", "used_percent": 22.0, "remaining_percent": 78.0, "reset_at": None},
+                           {"id": "api", "label": "API", "used_percent": 100.0, "remaining_percent": 0.0, "reset_at": None}]}
+
+
+def test_cursor_meter_picks_a_billing_view_like_claude(monkeypatch):
+    """A spent Cursor API pool must not read as zero on a subscription-side meter."""
+    ids = lambda snap: [w["id"] for w in snap["windows"]]
+    assert ids(usage.billing_view(CURSOR_SNAP, "subscription")) == ["total", "auto"]
+    api = usage.billing_view(CURSOR_SNAP, "api")
+    assert ids(api) == ["api"] and api["blocked"] is False  # Cursor serves past 100% on bonus
+    assert ids(usage.billing_view(CURSOR_SNAP, "both")) == ["total", "auto", "api"]
+    from api.agent_harness import agent_defaults
+    monkeypatch.setattr(agent_defaults, "get_starred_model", lambda agent: "auto")
+    current = usage.billing_view(CURSOR_SNAP, "current")
+    assert ids(current) == ["total", "auto"] and current["billing"]["shown"] == "subscription"
+    monkeypatch.setattr(agent_defaults, "get_starred_model", lambda agent: "gpt-5.5")
+    assert ids(usage.billing_view(CURSOR_SNAP, "current")) == ["api"]
+    monkeypatch.setattr(agent_defaults, "get_starred_model", lambda agent: "composer-2")
+    assert ids(usage.billing_view(CURSOR_SNAP, "current")) == ["total", "auto"]
+    # No billing order to set for Cursor: the shell shows no "Bill first" row.
+    assert "agent" not in api["billing"] and api["billing"]["api_label"] == "API"
+
+
+def test_billing_config_is_kept_only_for_agents_with_an_api_side():
+    g = service.create("usage_meter", config={"agent": "cursor", "billing": "api"})
+    assert g["config"]["billing"] == "api" and g["title"] == "Cursor API"
+    assert "billing" not in service.update(g["id"], config={"agent": "codex"})["config"]
+    with pytest.raises(ValueError):
+        service.create("usage_meter", config={"agent": "cursor", "billing": "nope"})
+    flags = {p["agent"]: p["billing"] for p in usage.providers()}
+    assert flags["claude"] and flags["cursor"] and not flags["codex"] and not flags["antigravity"]

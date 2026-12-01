@@ -2,7 +2,7 @@
    Cuttle Chat — session menu (chat_session_menu.js).
    Owner: the per-chat overflow menu — the header ☰ dropdown and the
    history-row menu share its items. Order: Copy → Export → Star → Mark
-   unread → Rename → Sub-agents → owner items (Git push, Supervise,
+   unread (and history group actions) → Rename → Sub-agents → owner items (Git push, Supervise,
    composer lock) → Terminal → Voice → Archive → Delete.
 
    Pure: itemsHtml(model, icons, esc) builds the markup from a fact
@@ -22,12 +22,12 @@
     function item(cls, title, onclick, iconHtml, label, extra) {
         return '<button type="button" class="chat-chrome-menu-item' + (cls ? ' ' + cls : '') + '" role="menuitem"'
             + (extra || '') + ' title="' + title + '" aria-label="' + title + '"'
-            + ' onclick="' + onclick + '">' + iconHtml
+            + (onclick ? ' onclick="' + onclick + '"' : '') + '>' + iconHtml
             + '<span class="chat-chrome-menu-item-label">' + label + '</span></button>';
     }
 
     /**
-     * model: { sessionId|null, displayId, starred, includeRename, includeDelete,
+     * model: { sessionId|null, displayId, starred, includeRename, includeDelete, hasHistoryGroup,
      *          subagents: null|{collapsed}, extraHtml: [html], archive: null|{archived} }
      */
     function itemsHtml(model, icons, esc) {
@@ -50,6 +50,12 @@
             parts.push(item(m.starred ? 'is-starred' : '', starLabel, call('chatPageToggleStarSession'),
                 icons.starOutline + icons.starFilled, starLabel));
             parts.push(item('', 'Mark as unread', call('chatPageMarkUnreadSession'), icons.unread, 'Mark as unread'));
+            if (m.hasHistoryGroup) {
+                parts.push(item('', 'Mark all as unread', '', icons.unread, 'Mark all as unread',
+                    ' data-history-group-attention="unread"'));
+                parts.push(item('', 'Mark all as read', '', icons.read, 'Mark all as read',
+                    ' data-history-group-attention="read"'));
+            }
         }
         if (has && m.includeRename) {
             parts.push(item('', 'Rename', call('chatPageRenameSession'), icons.pencil, 'Rename'));
@@ -93,6 +99,7 @@
                 starred: !!f.starred,
                 includeRename: has && o.includeRename !== false,
                 includeDelete: has && o.includeDelete !== false,
+                hasHistoryGroup: o.hasHistoryGroup,
                 subagents: group ? { collapsed: group.classList.contains('is-collapsed') } : null,
                 extraHtml: host.extraItems(sessionId, icons),
                 archive: has && f.canArchive ? { archived: !!(o.archived || f.archived) } : null,
