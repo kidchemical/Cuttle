@@ -564,7 +564,7 @@
                     <button type="button" class="dash-menu-item" data-widget-action="fullscreen">Full screen</button>
                     <h4>Controls</h4>
                     <button type="button" class="dash-menu-item" data-widget-action="controls" data-value="default">Default (turntable)</button>
-                    <button type="button" class="dash-menu-item" data-widget-action="controls" data-value="free">Free cam (Unity-style)</button>
+                    <button type="button" class="dash-menu-item" data-widget-action="controls" data-value="free">Free cam (WASD)</button>
                     <h4>Perspective</h4>
                     <button type="button" class="dash-menu-item" data-widget-action="projection" data-value="perspective">Perspective</button>
                     <button type="button" class="dash-menu-item" data-widget-action="projection" data-value="orthographic">Orthographic</button>

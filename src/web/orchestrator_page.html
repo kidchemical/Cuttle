@@ -89,7 +89,7 @@
                             <span class="orch-input-suffix"><input name="every_min" type="number" min="1" max="1440" step="1"><span>minutes</span></span></label>
                         <label>Check-ins run on
                             <select name="agent"></select></label>
-                        <label>Required branch<input name="require_branch" placeholder="e.g. dev/multiplayer" spellcheck="false"></label>
+                        <label>Required branch<input name="require_branch" placeholder="e.g. release/1.2" spellcheck="false"></label>
                         <label>Required worktree path<input name="require_path" placeholder="/path/to/worktree" spellcheck="false"></label>
                         <div class="orch-wide">
                             <span class="orch-label">Forbidden branches</span>
@@ -123,7 +123,7 @@
 
                 <section class="orch-tab" data-panel="notes" hidden>
                     <p class="orch-help orch-tab-intro">Extra standing rules appended to the brief. Markdown.</p>
-                    <textarea id="orchNotes" class="orch-notes" rows="10" maxlength="8000" placeholder="e.g. Stay on dev/multiplayer. Run the Galaxy smoke tests before marking a lane done."></textarea>
+                    <textarea id="orchNotes" class="orch-notes" rows="10" maxlength="8000" placeholder="e.g. Stay on release/1.2. Run the smoke tests before marking a lane done."></textarea>
                 </section>
 
                 <section class="orch-tab" data-panel="preview" hidden>

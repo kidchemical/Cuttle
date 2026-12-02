@@ -60,7 +60,7 @@ class FakeAPI:
         elif path == '/api/orchestrator/playbooks':
             out['playbooks'] = self.playbooks
         elif path == '/api/orchestrator/bindings':
-            out['bindings'] = [{'session': 'CH-001548', 'playbook_id': 'default', 'title': 'Galaxy', 'goal': '', 'bound_at': 1}]
+            out['bindings'] = [{'session': 'CH-001548', 'playbook_id': 'default', 'title': 'Release', 'goal': '', 'bound_at': 1}]
         elif path.endswith('/preview'):
             session = parse_qs(url.query).get('session', ['CH-<orchestrator>'])[0]
             out.update(brief='## Orchestrator playbook: Default org chart\n', supervisor_command=f'python -m api.chat_cli supervise {session} --every 900')

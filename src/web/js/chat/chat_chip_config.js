@@ -141,7 +141,7 @@
     }
 
     // Active repo per project path, for project paths that hold several
-    // sibling repos (e.g. Dev/Blender/{A,B}). Picked in the project modal's
+    // sibling repos (e.g. Dev/Tools/{A,B}). Picked in the project modal's
     // Repository selector, which only appears when 2+ repos are detected.
     const REPO_LS_PREFIX = 'cuttle.chipRepo.';
     function readActiveRepo(projectPath) {

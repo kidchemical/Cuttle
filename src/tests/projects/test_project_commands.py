@@ -44,15 +44,28 @@ def test_list_and_find_project_commands(tmp_path: Path):
     assert found and found["path"].endswith("build.md")
 
 
-def test_nested_source_commands_dir(tmp_path: Path):
-    nested = tmp_path / "source" / ".cuttle" / "commands"
+def test_nested_repo_commands_and_actions(tmp_path: Path):
+    """A repo one level below the registered folder, under any name, owns project config."""
+    from api.project_actions import list_project_actions
+
+    repo = tmp_path / "app"
+    (repo / ".git").mkdir(parents=True)
+    nested = repo / ".cuttle" / "commands"
     nested.mkdir(parents=True)
     (nested / "deploy.md").write_text(
         "---\nname: deploy\ndescription: Upload\n---\n\n# Deploy\n",
         encoding="utf-8",
     )
-    cmds = list_project_commands(str(tmp_path))
-    assert any(c["name"] == "deploy" for c in cmds)
+    (repo / ".cuttle" / "actions").mkdir()
+    (repo / ".cuttle" / "actions" / "ship.yaml").write_text(
+        "name: ship\ntitle: Ship\ntype: shell\nrun: echo ship\n", encoding="utf-8")
+    plain = tmp_path / "notes" / ".cuttle" / "commands"  # not a repo: not project config
+    plain.mkdir(parents=True)
+    (plain / "stray.md").write_text("---\nname: stray\n---\n\n# Stray\n", encoding="utf-8")
+    names = {c["name"] for c in list_project_commands(str(tmp_path))}
+    assert "deploy" in names and "stray" not in names
+    ship = next(a for a in list_project_actions(str(tmp_path)) if a["name"] == "ship")
+    assert ship["source"] == "project-nested"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX recipe rewrite; Windows runs `run`")

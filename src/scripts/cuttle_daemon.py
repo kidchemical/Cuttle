@@ -403,7 +403,7 @@ def open_cuttle_ui(extra_args: Optional[List[str]] = None, browser_path: str = "
 def _warn_primary_port_conflicts() -> None:
     """Warn when something other than web_chat_api owns the primary HTTPS port.
 
-    Common squatter on the default: Unity MCP. On Windows, a process bound to
+    Port 8080 is a common default for other local servers. On Windows, a process bound to
     127.0.0.1:<port> steals localhost traffic from Flask's 0.0.0.0:<port>
     HTTPS listener → ERR_SSL_PROTOCOL_ERROR / WRONG_VERSION_NUMBER loops.
     """
@@ -439,11 +439,11 @@ def _warn_primary_port_conflicts() -> None:
                 continue
             addr = row.get("Addr", "?")
             pid = row.get("PID", "?")
-            hint = "mcp-for-unity" if "mcp-for-unity" in cmd else "unknown"
+            what = (cmd.strip()[:120] or "unknown process")
             print(
-                f"[DAEMON] WARNING: port {port} conflict — {hint} PID {pid} listening on {addr}:{port}. "
+                f"[DAEMON] WARNING: port {port} conflict — PID {pid} ({what}) listening on {addr}:{port}. "
                 f"This steals https://127.0.0.1:{port} from Flask (blank Electron window / SSL errors). "
-                "Move Unity MCP to http://127.0.0.1:8090/mcp (and update Cursor mcp.json)."
+                f"Move that program to another port, or change Cuttle's port."
             )
     except Exception:
         pass

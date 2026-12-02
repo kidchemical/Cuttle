@@ -56,39 +56,14 @@ def _session_key(cwd: str, cuttle_session_id: str) -> str:
 
 
 def cwd_alias_candidates(cwd: str) -> list:
-    """Same-repo aliases so Cuttle git root and ``…/src`` share a Cursor --resume.
+    """Same-project aliases so a Cursor ``--resume`` survives the cwd flipping
+    between a repo root and its ``src/`` or a nested repo (``agent_harness.cwd``).
 
     Cursor's ``--resume`` UUID is bound to the ``--workspace`` that created it.
-    The chat chip can say "Cuttle" while cwd flips between ``C:\\Projects\\Cuttle``
-    (Flask fallback) and ``C:\\Projects\\Cuttle\\src`` (registered project / Cursor
-    workspace) without the user changing projects.
     """
-    out: list = []
-    seen = set()
+    from api.agent_harness.cwd import cwd_alias_candidates as aliases
 
-    def _add(raw: str) -> None:
-        n = _path_norm(raw)
-        if not n:
-            return
-        key = n.lower()
-        if key in seen:
-            return
-        seen.add(key)
-        out.append(n)
-
-    _add(cwd)
-    try:
-        p = Path(cwd).resolve()
-    except Exception:
-        return out
-    # Cuttle git root ↔ src/; Unity (Demo Game) git root ↔ source/
-    if p.name.lower() in ("src", "source") and p.parent.exists():
-        _add(str(p.parent))
-    for child_name in ("src", "source"):
-        child = p / child_name
-        if child.is_dir():
-            _add(str(child))
-    return out
+    return [_path_norm(p) for p in aliases(cwd) if _path_norm(p)]
 
 
 def _session_key_suffixes(cuttle_session_id: Optional[str]) -> list:

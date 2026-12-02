@@ -14,13 +14,31 @@ import api.dashboards.local_ai as local_ai
 JsonFetcher = Callable[[str], Any]
 
 
+def _personal_rows(dash_id: str) -> Optional[list]:
+    """Install-local rows for a local-AI dashboard (``<home>/personal/dashboards/<id>.json``)."""
+    import json
+
+    from core.runtime_paths import personal_dir
+
+    path = personal_dir() / "dashboards" / f"{dash_id}.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return rows if isinstance(rows, list) else None
+
+
 def hub() -> Dict[str, Any]:
-    return {"success": True, "dashboards": catalog.list_dashboards()}
+    # A local-AI card with neither shipped nor install-local rows has nothing to show.
+    cards = [c for c in catalog.list_dashboards()
+             if c["id"] not in local_ai.dashboard_ids()
+             or local_ai.dashboard(c["id"], _personal_rows(c["id"]))["rows"]]
+    return {"success": True, "dashboards": cards}
 
 
 def local_ai_dashboard(dash_id: str) -> Dict[str, Any]:
-    """Public curated local-AI research snapshot (no owner-local state)."""
-    return local_ai.dashboard(dash_id)
+    """Curated local-AI research snapshot; install-local rows replace the shipped ones."""
+    return local_ai.dashboard(dash_id, _personal_rows(dash_id))
 
 
 def cuttle_jobs(*, hours: int = 24) -> Dict[str, Any]:

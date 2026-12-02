@@ -95,7 +95,7 @@ def _normalize_watch(raw: Any) -> Optional[Dict[str, Any]]:
 
 
 def _commands_dirs_for_project(project_path: str) -> List[Path]:
-    """Prefer ``.cuttle/commands`` at the registered root; also check nested git ``source/``."""
+    """Prefer ``.cuttle/commands`` at the registered root; also a repo nested one level down."""
     from api.cuttle_brain.personal_overlay import scoped_unit_dirs
     from api.cuttle_brain.global_layers import load_global_layers
     return [path for path, _ in scoped_unit_dirs(project_path, "commands", GLOBAL_COMMANDS_DIR.parent,
