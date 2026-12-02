@@ -186,3 +186,21 @@ def test_end_process_refuses_unmarked_and_protected_processes():
         P.end_process(me.pid, me.create_time())
     with pytest.raises(LookupError):
         P.end_process(1 if os.name != "nt" else 0, 0)
+
+
+def test_systemd_unit_is_the_service_a_process_runs_in(tmp_path):
+    from api.jobs.processes import systemd_unit
+
+    def cgroup(pid, text):
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "cgroup").write_text(text, encoding="utf-8")
+
+    cgroup(10, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/win-backup-more.service\n")
+    cgroup(11, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-ghostty-123.scope\n")
+    cgroup(12, "0::/user.slice/user-1000.slice/user@1000.service/init.scope\n")
+    cgroup(13, "12:pids:/\n1:name=systemd:/user.slice/user-1000.slice/user@1000.service/app.slice/build.service\n")
+    assert systemd_unit(10, proc_root=str(tmp_path)) == "win-backup-more.service"
+    assert systemd_unit(11, proc_root=str(tmp_path)) == ""
+    assert systemd_unit(12, proc_root=str(tmp_path)) == ""
+    assert systemd_unit(13, proc_root=str(tmp_path)) == "build.service"
+    assert systemd_unit(99, proc_root=str(tmp_path)) == ""

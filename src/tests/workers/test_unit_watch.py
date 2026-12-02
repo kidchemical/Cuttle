@@ -143,6 +143,22 @@ def test_pid_watch_resolves_when_the_process_is_gone(monkeypatch):
         jw.register_unit_watch(pid=4242, chat_session_id="CH-001821")
 
 
+def test_pid_watch_waits_for_the_processes_it_also_covers(monkeypatch):
+    alive = {4242, 4243}
+    monkeypatch.setattr(jw, "pid_alive", lambda pid: pid in alive)
+    monkeypatch.setattr(jw, "_same_process_alive", lambda pid, ct: pid in alive and ct == 50.0)
+    info = jw.register_unit_watch(pid=4242, chat_session_id="CH-001821", also_pids=[[4243, 50.0]])
+    assert jw.extend_watch_pids(info["id"], [[4244, 60.0], [4243, 50.0]])
+    rec = jw.unit_watch_records()[0]
+    assert rec["also_pids"] == [[4243, 50.0], [4244, 60.0]]
+    alive.discard(4242)  # the root exited; its child is still working
+    assert jw.poll_unit_watches() == []
+    alive.discard(4243)  # 4244 is a reused pid by now (different start time)
+    alive.add(4244)
+    assert jw.poll_unit_watches()[0]["state"] == "done"
+    assert not jw.extend_watch_pids(info["id"], [[4245, 1.0]])  # no longer pending
+
+
 def test_watch_is_given_up_after_the_cap(monkeypatch):
     _unit(monkeypatch, **RUNNING)
     _register()

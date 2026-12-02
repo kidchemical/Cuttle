@@ -157,6 +157,23 @@ def _cmdline(proc) -> str:
         return ""
 
 
+def systemd_unit(pid: int, *, proc_root: str = "/proc") -> str:
+    """The systemd service a process runs in (``win-backup.service``), or ``""``.
+
+    The last component of its cgroup path; ``systemd-run --user --unit=X``
+    puts the job and everything it starts in ``X.service``. Linux only."""
+    try:
+        text = open(f"{proc_root}/{int(pid)}/cgroup", encoding="utf-8").read()
+    except (OSError, ValueError):
+        return ""
+    for line in text.splitlines():
+        path = line.split(":", 2)[-1].rstrip("/")
+        leaf = path.rsplit("/", 1)[-1]
+        if leaf.endswith(".service") and not leaf.startswith("user@"):
+            return leaf
+    return ""
+
+
 def _record(proc, env: Dict[str, str]) -> Dict[str, Any]:
     import psutil
 
@@ -183,6 +200,7 @@ def _record(proc, env: Dict[str, str]) -> Dict[str, Any]:
         "run_id": (env.get(RUN_ENV) or "")[:64],
         "agent_id": (env.get(AGENT_ENV) or "")[:40],
         "model": (env.get(MODEL_ENV) or "")[:80],
+        "unit": systemd_unit(int(info["pid"])) if os.name != "nt" else "",
     }
 
 

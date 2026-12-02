@@ -9,8 +9,14 @@ close the gap itself: once the chat's turn is over, each such detached root
 gets an ordinary pid watch (``job_watch.register_unit_watch``). The chat shows
 the background card, and the host resumes it once when the process exits.
 
-Not adopted: work that already reports its own end — a pid or unit watch on
-it, a Claude background hand-off (``agent_harness.background_handoff``) or its
+An adopted watch covers the whole process tree, not only the root: children
+it had (and gains while watched) are recorded on the watch, so one that
+outlives the root keeps the watch pending instead of being adopted again as a
+second job. The chat is resumed once, when the last of them exits.
+
+Not adopted: work that already reports its own end — a pid watch on it or on
+the tree it belongs to, a process inside a systemd unit with a ``watch-unit``
+watch, a Claude background hand-off (``agent_harness.background_handoff``) or its
 watcher, ``api.subagents`` runs (their hand-back), Cuttle's own watchers —
 and anything in a chat whose turn is still running or waiting on background
 work (the turn may still register a watch itself).
@@ -41,6 +47,21 @@ def watch_id(node: Dict[str, Any]) -> str:
     return f"bg-{int(node['pid'])}-{int(float(node.get('create_time') or 0))}"
 
 
+def _unit_name(raw: Any) -> str:
+    return str(raw or "").strip().removesuffix(".service")
+
+
+def _watched(entry: Dict[str, Any]) -> tuple:
+    """(pids, unit names) a chat's pending watches already cover."""
+    pids: Set[int] = set()
+    units: Set[str] = set()
+    for w in entry.get("watches") or ():
+        pids.add(int(w.get("pid") or 0))
+        pids.update(int(p) for p in w.get("also_pids") or ())
+        units.add(_unit_name(w.get("unit")))
+    return pids - {0}, units - {""}
+
+
 def candidates(index: Dict[str, Dict[str, Any]], *, busy_chats: Set[str], handed_off: Set[int],
                known_ids: Set[str], now: float) -> List[Dict[str, Any]]:
     """Detached roots to adopt, as ``{chat, node}`` (pure)."""
@@ -48,7 +69,7 @@ def candidates(index: Dict[str, Dict[str, Any]], *, busy_chats: Set[str], handed
     for chat, entry in index.items():
         if chat in busy_chats or entry.get("waits"):
             continue
-        watched = {int(w.get("pid") or 0) for w in entry.get("watches") or ()}
+        watched, units = _watched(entry)
         for root in entry.get("roots") or ():
             if not root.get("detached"):
                 continue
@@ -58,11 +79,37 @@ def candidates(index: Dict[str, Dict[str, Any]], *, busy_chats: Set[str], handed
             pids = {int(n["pid"]) for n in nodes}
             if pids & (watched | handed_off):
                 continue
+            if units and any(_unit_name(n.get("unit")) in units for n in nodes):
+                continue  # inside a unit its own watch-unit watch follows
             if any(_OWN_REPORTING.search(str(n.get("cmdline") or "")) for n in nodes):
                 continue
             if watch_id(root) in known_ids:
                 continue
             out.append({"chat": chat, "node": root})
+    return out
+
+
+def _pairs(nodes: Iterable[Dict[str, Any]]) -> List[List[Any]]:
+    return [[int(n["pid"]), float(n.get("create_time") or 0)] for n in nodes]
+
+
+def tree_growth(index: Dict[str, Dict[str, Any]]) -> Dict[str, List[List[Any]]]:
+    """New processes of already-adopted trees, by watch id (pure).
+
+    A root still covered by an adopted ``bg-`` watch (its own pid, or a former
+    child now re-parented) may have started more processes since; they join
+    that watch so they are not adopted on their own when the root exits."""
+    out: Dict[str, List[List[Any]]] = {}
+    for entry in index.values():
+        for w in entry.get("watches") or ():
+            job = str(w.get("job_id") or "")
+            if not job.startswith("bg-"):
+                continue
+            covered = {int(w.get("pid") or 0), *(int(p) for p in w.get("also_pids") or ())} - {0}
+            new = [n for root in entry.get("roots") or () if int(root["pid"]) in covered
+                   for n in _tree(root) if int(n["pid"]) not in covered]
+            if new:
+                out[job] = _pairs(new)
     return out
 
 
@@ -124,11 +171,13 @@ def _known_ids(chats: Iterable[str]) -> Set[str]:
 
 def sweep(*, now: Optional[float] = None) -> List[Dict[str, Any]]:
     """Adopt unwatched detached processes; the watches registered this pass."""
-    from api.job_watch import register_unit_watch
+    from api.job_watch import extend_watch_pids, register_unit_watch
     from api.jobs import work_tree
 
     now = time.time() if now is None else now
     index = work_tree.index()
+    for job, pairs in tree_growth(index).items():
+        extend_watch_pids(job, pairs)
     found = candidates(index, busy_chats=_busy_chats(), handed_off=_handed_off_pids(),
                        known_ids=_known_ids(index), now=now)
     done = []
@@ -140,6 +189,7 @@ def sweep(*, now: Optional[float] = None) -> List[Dict[str, Any]]:
                 label=f"Background process: {describe(node)}"[:200],
                 title="Background process nothing was watching",
                 resume_message=resume_message(node),
+                also_pids=_pairs(list(_tree(node))[1:]),
             )
         except ValueError:
             continue  # exited meanwhile, or the chat is gone

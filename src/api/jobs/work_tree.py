@@ -186,6 +186,7 @@ def _unit_watches() -> Dict[str, List[Dict[str, Any]]]:
             "job_id": rec.get("id"), "kind": "unit",
             "label": _unit_label(rec, unit, pid),
             "unit": unit, "pid": pid,
+            "also_pids": [int(pair[0]) for pair in rec.get("also_pids") or () if pair],
             "sub_state": live["sub_state"],
             "subagents": bool(live.get("subagents")),
             "scheduled": live["scheduled"], "starts_at": live["starts_at"],

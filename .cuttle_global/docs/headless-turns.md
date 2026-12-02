@@ -117,13 +117,14 @@ PYTHONPATH=src .venv/bin/python -m api.job_watch watch-unit --unit ep-build-linu
 - `systemd-run` does not inherit the chat markers automatically. Pass
   `--setenv=CUTTLE_CHAT_SESSION_ID="$CUTTLE_CHAT_SESSION_ID"` and
   `--setenv=CUTTLE_AGENT_RUN_ID="$CUTTLE_AGENT_RUN_ID"` so its process tree
-  is attributable. Register a watch for a job that must finish later. For a
+  is attributable. A process inside a unit that has a `watch-unit` record is never
+  adopted by the safety net below, so the markers cost no second wake. Register a watch for a job that must finish later. For a
   helper server needed only during the current task, stop the unit when done;
   watching a separate client does not watch or stop the server.
 - Safety net, not a substitute: a detached process you left with no watch (`nohup`,
   `setsid`, `&`, a backgrounded `ssh`) is adopted a minute after your turn ends
   (`api.jobs.unwatched`). The chat gets a plain "Background process" card and one resume
-  when it exits, but no steps or progress, and a server that never exits wakes the chat
+  when it and every process it started have exited, but no steps or progress, and a server that never exits wakes the chat
   only when the 72 h watch limit runs out.
 
 Use a human-readable `--label`, not a unit name. For multi-step jobs, have the
