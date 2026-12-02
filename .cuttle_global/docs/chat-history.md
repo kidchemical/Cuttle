@@ -81,8 +81,8 @@ target is busy. Before assuming a lane got its brief, read `undelivered`.
 **Settings, not prose.** Every check-in states the supervisor's job and each
 setting (Tasks lists, branch rules, `--involve`, checkpoints, `--nudge`, `--system`) from the
 schedule itself (`api.chat_ops.brief`); settings win. `--instructions` is the
-optional **Focus**: the user's job-specific notes (e.g. "animation first;
-verify runtime IK exceptions"), shown under Advanced in the Supervise dialog.
+optional **Focus**: the user's job-specific notes (e.g. "fix the failing
+tests first; leave the docs alone"), shown under Advanced in the Supervise dialog.
 Don't put models, branches, intervals, when to involve the user, milestone
 reviews, process cleanup or per-check-in procedures there — use the flags (or name
 a runbook);

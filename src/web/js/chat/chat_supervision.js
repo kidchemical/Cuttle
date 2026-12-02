@@ -544,7 +544,7 @@
                 + '<div class="chat-supervision-focus"><div class="chat-supervision-focus-head"><span>Focus (optional)</span>'
                 + '<button type="button" class="chat-supervision-focus-edit" data-sup-focus-edit aria-label="Edit Focus" title="Edit Focus">✎</button></div>'
                 + '<textarea name="instructions" rows="4" maxlength="2000" readonly aria-label="Focus"'
-                + ' placeholder="No Focus notes. Job-specific guidance only, e.g. “animation first; verify runtime IK exceptions”.">'
+                + ' placeholder="No Focus notes. Job-specific guidance only, e.g. “fix the failing tests first; leave the docs alone”.">'
                 + esc(d.instructions) + '</textarea>'
                 + '<p class="chat-supervision-meta">The supervisor already gets its job and every setting above; settings win'
                 + ' over Focus. Don’t restate branches, models, intervals or when to involve you here.</p></div>'

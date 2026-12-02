@@ -124,7 +124,7 @@
         if (c.watched_paths) bits.push('watched files');
         if (c.job_finished) bits.push('finished jobs');
         if (c.log_stalled) bits.push('quiet output (' + (c.log_stalled.minutes || 20) + ' min)');
-        if (c.gpu_overlap) bits.push('GPU/Editor overlap');
+        if (c.gpu_overlap) bits.push('GPU overlap');
         return bits.join(', ');
     }
 
@@ -324,7 +324,7 @@
         { id: 'memory', label: 'Watch machine memory',
           hint: 'Machine resources: RAM, VRAM and disk in every check-in. Low memory or disk, or a process killed for memory, wakes the supervisor even mid-turn.' },
         { id: 'display', label: 'Keep the display awake',
-          hint: 'Stops the screen from idling off or auto-locking while this chat works, and tells the supervisor when it is off anyway. For work that needs a visible window: games, GPU captures, UI tests.' },
+          hint: 'Stops the screen from idling off or auto-locking while this chat works, and tells the supervisor when it is off anyway. For work that needs a visible window: screen captures, UI tests, interactive apps.' },
     ];
     const SYSTEM_DEFAULTS = { processes: true, memory: false, display: false };
 
