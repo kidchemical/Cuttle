@@ -33,11 +33,18 @@ start_cuttle.sh | src/scripts/cuttle_daemon.py
 
 ## Process and HTTP composition root
 
-Mesh runs (Job Manager): `api.device_workers.admission` (pure resource fit, used inside the claim transaction), `isolation` (per-job memory scopes), `adapters/` (provider job types: `comfyui`), `runs` (plan → approved submit, decision form when nothing fits), `metrics` (per-machine, per-config performance history) and `run_watch` (run status on `api.job_watch` unit-watch records, one resume). Guide: [JOB_MANAGER.md](../guides/JOB_MANAGER.md).
+Mesh runs (Job Manager): `api.device_workers.admission` (pure resource fit, used inside the claim transaction), `isolation` (per-job memory scopes), `adapters/` (job types: `command`; app job types come from mesh packs), `runs` (plan → approved submit, decision form when nothing fits), `metrics` (per-machine, per-config performance history) and `run_watch` (run status on `api.job_watch` unit-watch records, one resume). Guide: [JOB_MANAGER.md](../guides/JOB_MANAGER.md).
 
-Render completion media: `api.device_workers.render_results` owns durable
+Mesh packs: core mesh code names no application. `api.device_workers.packs`
+loads optional app packs from `src/mesh_packs/<name>/` (`blender`, `comfyui`,
+`unity`): programs, job types, interactive-app and service detection, routes and
+CLI verbs. None is on by default; `device_workers.packs` in
+`machine_settings.json` enables them, and the Host announces its list to workers
+on register. Tests: `src/tests/mesh_packs/`.
+
+Render completion media: `mesh_packs.blender.render_results` owns durable
 batch-to-chat bindings and staging/reconciliation. Worker store completion and
-batch-watch writes invoke it; `AuthDatabase.add_message_once` owns atomic chat
+batch-watch writes invoke it (Blender pack); `AuthDatabase.add_message_once` owns atomic chat
 delivery receipts. Runbook: [render-result-attachments.md](../../.cuttle/docs/render-result-attachments.md).
 
 `src/api/web_chat_api.py` owns the `Flask app`, HTML routes, chat-turn HTTP,

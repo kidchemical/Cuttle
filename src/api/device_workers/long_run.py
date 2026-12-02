@@ -159,7 +159,7 @@ def run_long_process(
     if creationflags:
         popen_kwargs["creationflags"] = creationflags
     if os.name == "nt" and not shell:
-        # New process group so taskkill /T can tear down children (Blender).
+        # New process group so taskkill /T can tear down the job's children.
         popen_kwargs["creationflags"] = int(
             popen_kwargs.get("creationflags") or 0
         ) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)

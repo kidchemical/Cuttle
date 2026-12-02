@@ -1,7 +1,8 @@
 """Job Manager on the mesh: telemetry v2, admission + reservations, memory scopes,
-the ComfyUI adapter, and runs (plan → approve → live watch → one resume).
+the ComfyUI pack's adapter, and runs (plan → approve → live watch → one resume).
 
-Design: ``docs/guides/JOB_MANAGER.md``.
+Design: ``docs/guides/JOB_MANAGER.md``. The app-specific cases run with the
+Unity, Blender and ComfyUI mesh packs on (``api.device_workers.packs``).
 """
 
 from __future__ import annotations
@@ -14,8 +15,13 @@ import sys
 
 import pytest
 
-from api.device_workers import admission, capabilities, isolation, run_watch
-from api.device_workers.adapters import comfyui
+from api.device_workers import admission, capabilities, isolation, packs, run_watch
+from mesh_packs.comfyui import adapter as comfyui
+
+
+@pytest.fixture(autouse=True)
+def app_packs(monkeypatch):
+    monkeypatch.setenv("CUTTLE_MESH_PACKS", "unity,blender,comfyui")
 
 
 @pytest.fixture()
@@ -58,12 +64,25 @@ def test_parsers_read_recorded_nvidia_smi_and_psi_output():
 
 
 def test_services_are_recognised_by_command_line():
-    assert capabilities.classify_service(["python", "/mnt/galaxy/AI/ComfyUI/main.py", "--listen"]) == "comfyui"
-    assert capabilities.classify_service(["python", "-m", "http.server"]) == ""
+    def classify(cmd, cwd=""):
+        return packs.classify_service(cmd[0].rsplit("/", 1)[-1], cmd, lambda: cwd)
+
+    assert classify(["python", "/srv/AI/ComfyUI/main.py", "--listen"]) == "comfyui"
+    assert classify(["python", "-m", "http.server"]) == ""
     # started from its own folder (start-comfyui.sh): only the working directory says so
-    assert capabilities.classify_service([".venv/bin/python", "main.py", "--port", "8188"],
-                                         "/mnt/galaxy/AI/ComfyUI") == "comfyui"
-    assert capabilities.classify_service(["python", "main.py"], "/home/me/other-app") == ""
+    assert classify([".venv/bin/python", "main.py", "--port", "8188"], "/srv/AI/ComfyUI") == "comfyui"
+    assert classify(["python", "main.py"], "/home/me/other-app") == ""
+
+
+def test_without_packs_the_mesh_knows_no_apps(monkeypatch):
+    monkeypatch.setenv("CUTTLE_MESH_PACKS", "")
+    assert packs.classify_service("python", ["python", "/srv/ComfyUI/main.py"], lambda: "") == ""
+    assert packs.classify_process("unity", "unity", ["unity", "-projectpath", "/g"]) is None
+    assert packs.interactive_burst() == {}
+    from api.device_workers import adapters, executor
+
+    assert adapters.names() == ["command"]
+    assert not executor.validate_job_submission("comfyui_prompt", {"prompt": {}})[0]
 
 
 # ── J1 admission ─────────────────────────────────────────────────────────────

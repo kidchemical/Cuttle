@@ -9,12 +9,9 @@ DEFAULT_QUEUE_TTL_SECONDS: Dict[str, int] = {
     "ping": 5 * 60,
     "shell": 30 * 60,
     "file_copy": 2 * 3600,
-    "blender_render": 12 * 3600,
     "cuttle_self_update": 45 * 60,
     # A chat turn waiting for its node: the host gives up first (api.exec_nodes).
     "agent_turn": 2 * 60,
-    # Approved batches may wait for a GPU to free up (api.device_workers.admission).
-    "comfyui_prompt": 12 * 3600,
     # Agent-written commands wait for a machine with room like other approved work.
     "command": 12 * 3600,
 }
@@ -24,13 +21,9 @@ DEFAULT_MAX_ATTEMPTS: Dict[str, int] = {
     "ping": 3,
     "shell": 2,
     "file_copy": 2,
-    # Extra room for shrink-and-retry after partial durable progress.
-    "blender_render": 5,
     "cuttle_self_update": 1,
     # Never rerun a turn: a second attempt would repeat the agent's work.
     "agent_turn": 1,
-    # A retry reattaches to the same ComfyUI prompt id before submitting again.
-    "comfyui_prompt": 2,
     # A build or bake half-done is not safe to start over unasked.
     "command": 1,
 }
@@ -53,6 +46,23 @@ def normalize_job_type(job_type: str) -> str:
     return (job_type or "").strip()
 
 
+def _adapter_policy(kind: str, key: str) -> Any:
+    """An adapter's own default (``POLICY``; mesh-pack job types bring theirs)."""
+    try:
+        from api.device_workers.adapters import policy
+
+        return policy(kind, key)
+    except Exception:
+        return None
+
+
+def _builtin(table: Dict[str, int], kind: str, key: str) -> Optional[int]:
+    if kind in table:
+        return table[kind]
+    value = _adapter_policy(kind, key)
+    return int(value) if isinstance(value, (int, float)) else None
+
+
 def default_queue_ttl_seconds(job_type: str) -> int:
     """Return configured or built-in queue TTL for a job type."""
     kind = normalize_job_type(job_type)
@@ -63,8 +73,9 @@ def default_queue_ttl_seconds(job_type: str) -> int:
             return max(30, int(overrides[kind]))
         except (TypeError, ValueError):
             pass
-    if kind in DEFAULT_QUEUE_TTL_SECONDS:
-        return DEFAULT_QUEUE_TTL_SECONDS[kind]
+    builtin = _builtin(DEFAULT_QUEUE_TTL_SECONDS, kind, "queue_ttl")
+    if builtin is not None:
+        return builtin
     return int(block.get("default_queue_ttl_seconds") or _FALLBACK_TTL)
 
 
@@ -77,8 +88,9 @@ def default_max_attempts(job_type: str) -> int:
             return max(1, min(int(overrides[kind]), 10))
         except (TypeError, ValueError):
             pass
-    if kind in DEFAULT_MAX_ATTEMPTS:
-        return DEFAULT_MAX_ATTEMPTS[kind]
+    builtin = _builtin(DEFAULT_MAX_ATTEMPTS, kind, "max_attempts")
+    if builtin is not None:
+        return builtin
     return int(block.get("default_max_attempts") or _FALLBACK_MAX_ATTEMPTS)
 
 
@@ -183,21 +195,14 @@ DEFAULT_IDLE_TIMEOUT_SECONDS: Dict[str, int] = {
     "ping": 0,
     "shell": 0,
     "file_copy": 0,
-    # Durable units (frames) must keep advancing; stuck blender = idle kill + gap-fill.
-    "blender_render": 45 * 60,
     "cuttle_self_update": 0,
-    # No ComfyUI event (node start, sampler step, queue move) for this long = hung.
-    "comfyui_prompt": 30 * 60,
 }
 
 DEFAULT_HARD_TIMEOUT_SECONDS: Dict[str, int] = {
     "ping": 5 * 60,
     "shell": 4 * 3600,
     "file_copy": 2 * 3600,
-    # Absolute safety net only — soft idle + progress keep long Cycles alive.
-    "blender_render": 24 * 3600,
     "cuttle_self_update": 30 * 60,
-    "comfyui_prompt": 4 * 3600,
     "command": 4 * 3600,
 }
 
@@ -214,8 +219,9 @@ def default_idle_timeout_seconds(job_type: str) -> int:
             return max(0, int(overrides[kind]))
         except (TypeError, ValueError):
             pass
-    if kind in DEFAULT_IDLE_TIMEOUT_SECONDS:
-        return DEFAULT_IDLE_TIMEOUT_SECONDS[kind]
+    builtin = _builtin(DEFAULT_IDLE_TIMEOUT_SECONDS, kind, "idle_timeout")
+    if builtin is not None:
+        return builtin
     return int(block.get("default_idle_timeout_seconds") or _FALLBACK_IDLE)
 
 
@@ -228,8 +234,9 @@ def default_hard_timeout_seconds(job_type: str) -> int:
             return max(30, int(overrides[kind]))
         except (TypeError, ValueError):
             pass
-    if kind in DEFAULT_HARD_TIMEOUT_SECONDS:
-        return DEFAULT_HARD_TIMEOUT_SECONDS[kind]
+    builtin = _builtin(DEFAULT_HARD_TIMEOUT_SECONDS, kind, "hard_timeout")
+    if builtin is not None:
+        return builtin
     return int(block.get("default_hard_timeout_seconds") or _FALLBACK_HARD)
 
 
@@ -250,7 +257,7 @@ def resolve_timeouts(
     kind = normalize_job_type(job_type)
     idle = default_idle_timeout_seconds(kind)
     hard = default_hard_timeout_seconds(kind)
-    mode = "units" if kind == "blender_render" else "alive"
+    mode = str(_adapter_policy(kind, "progress_mode") or "alive")
 
     if p.get("idle_timeout_seconds") is not None:
         try:

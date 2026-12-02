@@ -8,7 +8,6 @@ import sys
 
 import pytest
 
-from api.device_workers import programs
 from api.device_workers.adapters import command
 from api.device_workers.executor import JobExecError
 
@@ -27,43 +26,20 @@ def worker_db(tmp_path, monkeypatch):
     store_mod._store = None
 
 
-def _fake_hub(tmp_path, monkeypatch, versions):
-    root = tmp_path / "Editor"
-    for v in versions:
-        exe = programs._editor_exe(root / v)
-        exe.parent.mkdir(parents=True)
-        exe.write_text("", encoding="utf-8")
-    monkeypatch.setattr(programs, "_editor_roots", lambda: [root])
-    monkeypatch.delenv("UNITY_PATH", raising=False)
-    return root
-
-
-def test_unity_is_found_without_setup_and_matches_the_projects_version(tmp_path, monkeypatch):
-    root = _fake_hub(tmp_path, monkeypatch, ["2022.3.9f1", "6000.0.3f1", "6000.0.10f1"])
-    assert programs.find("unity") == str(programs._editor_exe(root / "6000.0.10f1"))  # newest
-    project = tmp_path / "Game" / "ProjectSettings"
-    project.mkdir(parents=True)
-    (project / "ProjectVersion.txt").write_text("m_EditorVersion: 2022.3.9f1\nm_EditorVersionWithRevision: x\n", encoding="utf-8")
-    assert programs.find("unity", project=str(tmp_path / "Game")).endswith(
-        str(programs._editor_exe(root / "2022.3.9f1"))[-40:])
-    with pytest.raises(LookupError, match="Unity 2021.1.0f1 is not installed here"):
-        programs.find("unity", version="2021.1.0f1")
-
-
 def test_a_command_needs_a_program_and_list_args():
-    assert command.validate({"program": "unity", "args": ["-batchmode"]}) == (True, "")
+    assert command.validate({"program": "ffmpeg", "args": ["-version"]}) == (True, "")
     assert not command.validate({"args": ["x"]})[0]
-    assert not command.validate({"program": "unity", "args": "-batchmode -quit"})[0]
+    assert not command.validate({"program": "ffmpeg", "args": "-i in.mov out.mp4"})[0]
 
 
 def test_placement_needs_the_opt_in_and_the_program():
     from api.device_workers.admission import with_service
     from api.device_workers.store import _requirements_met
 
-    reqs = with_service("command", {"program": "Unity", "args": []}, None)
-    assert reqs == {"agent_commands": True, "program_unity": True}
-    assert _requirements_met(reqs, {"agent_commands": True, "program_unity": True})
-    assert not _requirements_met(reqs, {"agent_commands": False, "program_unity": True})
+    reqs = with_service("command", {"program": "FFmpeg", "args": []}, None)
+    assert reqs == {"agent_commands": True, "program_ffmpeg": True}
+    assert _requirements_met(reqs, {"agent_commands": True, "program_ffmpeg": True})
+    assert not _requirements_met(reqs, {"agent_commands": False, "program_ffmpeg": True})
     assert not _requirements_met(reqs, {"agent_commands": True})
     # A program Cuttle does not look for still runs wherever the opt-in is on.
     assert with_service("command", {"program": "my-tool"}, None) == {"agent_commands": True}
@@ -75,14 +51,14 @@ def test_the_run_card_shows_the_command_and_only_offers_machines_that_can_run_it
 
     load = {"ram_total_gb": 32.0, "ram_available_gb": 24.0}
     worker_db.upsert_worker(worker_id="lap", hostname="lap", load=load,
-                            capabilities={"agent_commands": True, "program_unity": True})
+                            capabilities={"agent_commands": True, "program_ffmpeg": True})
     worker_db.upsert_worker(worker_id="desk", hostname="desk", load=load,
-                            capabilities={"agent_commands": False, "program_unity": True})
-    spec = {"title": "Build", "jobs": [{"type": "command", "label": "build", "params": {
-        "program": "unity", "args": ["-batchmode", "-quit", "-projectPath", "D:/My Game", "-executeMethod", "B.All"],
-        "cwd": "D:/My Game"}}]}
+                            capabilities={"agent_commands": False, "program_ffmpeg": True})
+    spec = {"title": "Encode", "jobs": [{"type": "command", "label": "encode", "params": {
+        "program": "ffmpeg", "args": ["-i", "My Clip.mov", "-c:v", "libx264", "out.mp4"],
+        "cwd": "D:/My Footage"}}]}
     form = runs.plan(spec, chat_session_id="CH-002819")["form"]
-    assert form["commands"] == ['unity -batchmode -quit -projectPath "D:/My Game" -executeMethod B.All  (in D:/My Game)']
+    assert form["commands"] == ['ffmpeg -i "My Clip.mov" -c:v libx264 out.mp4  (in D:/My Footage)']
     assert normalize_action_form_spec(form)["commands"] == form["commands"]
     tiles = {m["name"]: m for m in form["machines"]}
     assert tiles["lap"]["option"] == "on-lap" and tiles["lap"]["state"] == "free"
@@ -105,20 +81,12 @@ def test_the_worker_refuses_unless_its_owner_lets_agents_run_work(monkeypatch, t
         command.run({"program": "no-such-program-xyz", "_job_id": "j3"})
 
 
-def test_unity_logs_stream_into_the_job_output(tmp_path, monkeypatch):
-    _fake_hub(tmp_path, monkeypatch, ["6000.0.3f1"])
-    argv, _ = command.resolve({"program": "unity", "args": ["-batchmode", "-quit"]})
-    assert argv[-2:] == ["-logFile", "-"]
-    argv, _ = command.resolve({"program": "unity", "args": ["-logFile", "/tmp/u.log"]})
-    assert argv.count("-logFile") == 1
-
-
 def test_commands_start_only_from_the_users_pick_on_the_card(worker_db):
     from api.device_workers import platform, runs
 
-    assert "approved run card" in platform.submit_job(job_type="command", params={"program": "unity"})["error"]
+    assert "approved run card" in platform.submit_job(job_type="command", params={"program": "ffmpeg"})["error"]
     with pytest.raises(ValueError):
-        worker_db.submit_job(job_type="command", params={"program": "unity"}, submitted_by="agent")
+        worker_db.submit_job(job_type="command", params={"program": "ffmpeg"}, submitted_by="agent")
     worker_db.upsert_worker(worker_id="lap", hostname="lap", load={"ram_total_gb": 32.0, "ram_available_gb": 24.0},
                             capabilities={"agent_commands": True})
     plan = runs.plan({"title": "T", "jobs": [{"type": "command", "params": {"program": "my-tool"}}]},

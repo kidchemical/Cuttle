@@ -23,10 +23,10 @@ keep waiting, or cancel. ``workers.run-decide`` applies the pick (:func:`decide`
 
 Spec::
 
-    {"title": "Hunyuan drafts", "resume_message": "…",
-     "jobs": [{"type": "comfyui_prompt", "label": "nacre", "template": "hunyuan-shape",
+    {"title": "Image drafts", "resume_message": "…",
+     "jobs": [{"type": "<job type>", "label": "draft-1", "template": "draft",
                "params": {...}, "requirements": {"resources": {"ram_mb": 9000, "vram_mb": 7000,
-                                                               "service": "comfyui"}}}]}
+                                                               "service": "<service>"}}}]}
 """
 
 from __future__ import annotations

@@ -124,7 +124,7 @@ def _mesh_to_job(row: Dict[str, Any]) -> Dict[str, Any]:
 def _mesh_detail(row: Dict[str, Any]) -> str:
     params = row.get("params") or {}
     jtype = str(row.get("type") or "")
-    if jtype == "blender_render":
+    if params.get("frame_start") is not None:  # frame-range jobs (e.g. a mesh pack's render)
         fs, fe = params.get("frame_start"), params.get("frame_end")
         parts = [f"frames {fs}–{fe}"] if fs is not None and fe is not None else []
         result = row.get("result") or {}

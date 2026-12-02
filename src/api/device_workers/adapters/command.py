@@ -8,17 +8,17 @@ worker checks that itself before running anything.
 
 Params::
 
-    {"program": "unity",              # a name (programs.find) or an absolute path
-     "args": ["-batchmode", "-quit", "-projectPath", "D:/Game", "-executeMethod", "Build.All"],
-     "cwd": "D:/Game",                # optional; default the user's home
-     "unity_version": "6000.0.3f1",   # optional; default the project's own version
-     "inputs": [{"from_host": "/home/me/Game/Builds/Win", "to": "C:/Users/me/ep-lan/builds-win/latest"}]}
+    {"program": "ffmpeg",             # a name (programs.find) or an absolute path
+     "args": ["-i", "in.mov", "-c:v", "libx264", "out.mp4"],
+     "cwd": "D:/Footage",             # optional; default the user's home
+     "inputs": [{"from_host": "/home/me/App/build", "to": "C:/Users/me/app/latest"}]}
 
 ``inputs`` (``api.device_workers.staging``) are copied from the Host first, each
 replacing its ``to`` folder; a job may be only inputs (no ``program``) to stage a build.
 
-Unity: the editor matching the project's ``ProjectVersion.txt`` is picked, and
-``-logFile -`` is added when absent so the log streams into the job's output.
+A program an enabled mesh pack knows (``api.device_workers.packs``) is found
+the pack's way, which may pick a version from the job, and gets the arguments
+the pack says it always needs.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def validate(params: Dict[str, Any]) -> Tuple[bool, str]:
     if err:
         return False, err
     if not str(params.get("program") or "").strip() and not staging.inputs_of(params):
-        return False, "command requires params.program (a name like unity/blender/ffmpeg, or an absolute path)"
+        return False, "command requires params.program (a name like ffmpeg or git, or an absolute path)"
     raw = params.get("args", [])
     if not isinstance(raw, list) or not all(isinstance(a, (str, int, float)) for a in raw):
         return False, "command params.args must be a list of strings"
@@ -81,13 +81,6 @@ def display(params: Dict[str, Any]) -> List[str]:
     return lines + [f"{line}  (in {cwd})" if cwd else line]
 
 
-def _project(args: List[str]) -> str:
-    for i, a in enumerate(args[:-1]):
-        if a.lower() in ("-projectpath", "--projectpath"):
-            return args[i + 1]
-    return ""
-
-
 def resolve(params: Dict[str, Any]) -> Tuple[List[str], str]:
     """(argv, cwd) for this machine; ``JobExecError`` when the program or folder is missing."""
     from api.device_workers import programs
@@ -95,11 +88,10 @@ def resolve(params: Dict[str, Any]) -> Tuple[List[str], str]:
     args = _args(params)
     program = str(params.get("program") or "").strip()
     try:
-        exe = programs.find(program, project=_project(args), version=str(params.get("unity_version") or ""))
+        exe = programs.find(program, args=args, params=params)
     except LookupError as e:
         raise JobExecError(str(e)) from e
-    if program.lower() == "unity" and not any(a.lower() == "-logfile" for a in args):
-        args = args + ["-logFile", "-"]
+    args = programs.prepare_args(program, args)
     cwd = str(params.get("cwd") or "").strip() or str(Path.home())
     if not Path(cwd).is_dir():
         raise JobExecError(f"folder does not exist here: {cwd}")

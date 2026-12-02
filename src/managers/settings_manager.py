@@ -86,6 +86,8 @@ class SettingsManager:
                 "default_queue_ttl_seconds": 21600,
                 "default_max_attempts": 2,
                 "no_requeue_types": [],
+                # Optional app packs (src/mesh_packs/): e.g. ["blender"]; none by default.
+                "packs": [],
             },
             "chat_tts": {
                 "enabled": True,

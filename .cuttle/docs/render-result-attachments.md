@@ -3,7 +3,7 @@
 Experimental flag: `render_result_attachments` (default off). Settings →
 Experimental → Render result attachments. No browser permission is needed.
 
-`api.device_workers.render_results` owns durable batch-to-chat bindings and
+`mesh_packs.blender.render_results` (Blender mesh pack) owns durable batch-to-chat bindings and
 delivery. The host's worker completion hook stages the media and inserts a saved
 assistant message without an LLM or browser. Watch reconciliation retries missing
 outputs, and live watch cards sync the saved message. Closed chats recover it

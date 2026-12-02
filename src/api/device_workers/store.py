@@ -980,18 +980,9 @@ class DeviceWorkerStore:
                 conn.close()
         if row is not None:
             _record_metrics(_row_job(row), worker_id)
-            try:
-                from api.device_workers.profiles import maybe_record_job_result
+            from api.device_workers import packs
 
-                maybe_record_job_result(self, worker_id, _row_job(row))
-            except Exception:
-                pass
-            try:
-                from api.device_workers.render_results import reconcile_job
-                reconcile_job(self, _row_job(row))
-            except Exception:
-                import logging
-                logging.getLogger(__name__).exception('Render attachment deferred; reconciliation can retry')
+            packs.on_job_complete(self, worker_id, _row_job(row))
         return True
 
     def fail_job(
@@ -1007,7 +998,7 @@ class DeviceWorkerStore:
     ) -> bool:
         """Record a failed attempt. The worker's report means its workload ended, so the
         reservation is released, unless ``keep_hold`` (it could not confirm that: a
-        cancel ComfyUI did not acknowledge, a scope that would not stop)."""
+        cancel a service did not acknowledge, a scope that would not stop)."""
         now = time.time()
         with _lock:
             conn = _connect(self.db_path)
@@ -1409,7 +1400,7 @@ def _requeue_restarted(conn: sqlite3.Connection, worker_id: str, now: float) -> 
 
     Requeue those jobs now instead of waiting out the lease (attempt budget as for a
     lost lease). Holds stay, so each job is pinned to this worker, which re-claims
-    it (the ComfyUI adapter reattaches to its prompt) or stops what is left of it.
+    it (an adapter reattaches to its provider-side work) or stops what is left of it.
     Agent turns are left to ``api.exec_nodes``."""
     from api.device_workers.job_policy import reclaim_disposition
 
