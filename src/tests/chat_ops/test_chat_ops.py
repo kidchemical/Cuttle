@@ -240,7 +240,7 @@ def test_status_reports_handoff_and_dead_watcher(chats, monkeypatch, tmp_path):
     _tasks(db, owner, target, done=False)
     path = tmp_path / "handoff.json"
     path.write_text(json.dumps({"id": "handoff", "chat_session_id": target,
-                                "tasks": [{"label": "render", "notified": False}]}))
+                                "tasks": [{"label": "render", "notified": False}]}), encoding="utf-8")
     monkeypatch.setattr(bh, "records_dir", lambda: tmp_path)
     class Watcher:
         info = {"cmdline": ["python", "-m", "api.agent_harness.background_handoff", "watch", str(path)],
@@ -255,7 +255,7 @@ def test_status_reports_handoff_and_dead_watcher(chats, monkeypatch, tmp_path):
     out = service.status(_ch(target), _ch(sup), db=db, request=FakeHost())
     assert out["state"] == "idle_with_work"
     assert "no live watcher" in out["wake"]
-    path.write_text(json.dumps({"chat_session_id": target, "tasks": [{"notified": True}]}))
+    path.write_text(json.dumps({"chat_session_id": target, "tasks": [{"notified": True}]}), encoding="utf-8")
     assert "background_handoffs" not in service.status(_ch(target), _ch(sup), db=db, request=FakeHost())["live"]
 
 

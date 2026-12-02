@@ -1286,7 +1286,7 @@ def test_explicit_child_brief_uses_child_project_rules(tmp_path, monkeypatch):
     for directory, rule in [(parent_dir, "PARENT_ONLY_RULE"), (child_dir, "CHILD_ONLY_RULE")]:
         rules = directory / ".cuttle" / "rules"
         rules.mkdir(parents=True)
-        (rules / "test.md").write_text(rule)
+        (rules / "test.md").write_text(rule, encoding="utf-8")
     parent = db.create_subagent_chat_session(owner, parent_session_id=1, session_name="Parent",
         project_id=1, project_name="Parent", project_path=str(parent_dir))
     monkeypatch.setattr(project_manager, "get_projects", lambda: [
