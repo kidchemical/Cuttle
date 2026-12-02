@@ -503,7 +503,7 @@
     }
 
     function normalizeTheme(theme) {
-        return THEME_BY_ID[theme] ? theme : 'light';
+        return THEME_BY_ID[theme] ? theme : 'graphite';
     }
 
     function themeBase(theme) {
