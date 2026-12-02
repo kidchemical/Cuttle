@@ -289,6 +289,34 @@
             startSpaceRename(space.id);
         }
 
+        // Ctrl/Cmd+T opens a new space, browser-tab style. Focus usually sits in
+        // a same-origin pane iframe, so each loaded frame gets the listener too.
+        // Plain browsers reserve Ctrl+T for their own tab; Electron delivers it.
+        function onNewSpaceKey(e) {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
+            if (String(e.key || '').toLowerCase() !== 't') return;
+            e.preventDefault();
+            e.stopPropagation();
+            addSpace();
+        }
+
+        function bindNewSpaceKey(targetWin) {
+            try {
+                if (!targetWin || targetWin.__cuttleNewSpaceKeyBound === 1) return;
+                targetWin.__cuttleNewSpaceKeyBound = 1;
+                targetWin.addEventListener('keydown', onNewSpaceKey, true);
+            } catch (_) {}
+        }
+
+        function setupNewSpaceKey() {
+            bindNewSpaceKey(win);
+            doc.querySelectorAll('iframe').forEach((fr) => bindNewSpaceKey(fr.contentWindow));
+            // Iframe load events do not bubble but do reach capture listeners.
+            doc.addEventListener('load', (e) => {
+                if (e.target && e.target.tagName === 'IFRAME') bindNewSpaceKey(e.target.contentWindow);
+            }, true);
+        }
+
         function closeSpace(id) {
             const plan = CuttleSpaces.planSpaceClose(spacesState, id);
             if (!plan.ok) return;
@@ -2015,6 +2043,7 @@
             if (!hostEl) return;
             persistSpacesState();
             renderSpaceTabs();
+            setupNewSpaceKey();
 
             setupTabOverflow(hostEl);
             hostEl.addEventListener('pointerdown', () => { stripPressed = true; }, true);
