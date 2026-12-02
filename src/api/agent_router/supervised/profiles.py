@@ -19,19 +19,22 @@ SETTINGS_KEY = "supervised_coordinator"
 
 
 def diet_frontier_profile() -> Dict[str, Any]:
-    """Initial diet-frontier: Codex GPT-5.6 Sol low → Cursor Auto."""
+    """Starter coordinator → worker profile: Codex plans and reviews, Cursor implements.
+
+    No model pins and no billing assumption: each CLI uses its own default model
+    and the user's own plan. The id stays ``diet-frontier`` for saved settings."""
     return {
         "id": "diet-frontier",
-        "label": "Diet frontier (Codex Sol low → Cursor Auto)",
+        "label": "Coordinator → worker (Codex plans, Cursor implements)",
         "coordinator": CoordinatorProfile(
-            id="codex-sol-low",
-            label="Codex GPT-5.6 Sol (low)",
+            id="codex-coordinator",
+            label="Codex (low reasoning)",
             harness=HarnessRef(
                 kind="agent",
                 agent="codex",
-                model="gpt-5.6-sol",
+                model="",
                 reasoning="low",
-                economic_source=EconomicSource.CODEX_CHATGPT_ALLOCATION.value,
+                economic_source=EconomicSource.UNKNOWN.value,
             ),
             may_edit_repo=False,
             notes="Plans, delegates, reviews. Does not edit the repo in this profile.",
@@ -44,7 +47,7 @@ def diet_frontier_profile() -> Dict[str, Any]:
                 agent="cursor",
                 model="auto",
                 reasoning="",
-                economic_source=EconomicSource.CURSOR_AUTO_PROMO.value,
+                economic_source=EconomicSource.UNKNOWN.value,
             ),
             notes="Implements the delegation packet.",
         ).to_dict(),

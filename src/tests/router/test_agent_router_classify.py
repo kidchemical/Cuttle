@@ -115,19 +115,19 @@ _OUT_OF_USAGE = (
 
 
 def test_quota_cooldown_reroutes_next_turn(router_settings, monkeypatch):
-    """After Cursor premium runs dry, the next deep turn starts on the next harness."""
+    """After the first harness of a lane runs dry, the next deep turn starts on the next one."""
     update_router_config(mode=RouterMode.API.value)
     from api.agent_router import engine
 
-    quota.mark_exhausted(ExecutionTarget("cursor", "grok-4.6"), _OUT_OF_USAGE)
+    quota.mark_exhausted(ExecutionTarget("codex", ""), _OUT_OF_USAGE)
     ctx = engine.build_context(
         "re-imagine the router classification in general, across everything", session_id=1
     )
     decision, meta = engine.decide_with_outcome(ctx)
-    assert decision.target.agent == "codex"
-    assert any(n.startswith("cursor/grok-4.6") for n in meta["availability_skipped"])
-    assert "skipped cursor/grok-4.6 (out of usage)" in decision.reason
-    # Auto on the same account is still fine.
+    assert decision.target.agent == "claude"
+    assert any(n.startswith("codex/default") for n in meta["availability_skipped"])
+    assert "skipped codex/default (out of usage)" in decision.reason
+    # Another harness is still fine.
     assert not quota.is_exhausted(ExecutionTarget("cursor", "auto"))
 
 

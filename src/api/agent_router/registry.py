@@ -78,7 +78,6 @@ OPENAI_ROUTER_MODELS: Set[str] = {
 }
 
 DEFAULT_CURSOR_AUTO = ExecutionTarget(agent="cursor", model="auto")
-DEFAULT_CURSOR_GROK = ExecutionTarget(agent="cursor", model="grok-4.6")
 DEFAULT_CODEX_FRONTIER = ExecutionTarget(agent="codex", model="")
 
 

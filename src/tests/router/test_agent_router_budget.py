@@ -110,7 +110,7 @@ def test_budget_off_keeps_declared_order(router_settings):
     _live_snapshot()
     ctx = engine.build_context("re-imagine the router classification in general, across everything")
     decision, meta = engine.decide_with_outcome(ctx)
-    assert decision.target.agent == "cursor"  # seed architecture chain starts on Grok
+    assert decision.target.agent == "codex"  # seed architecture chain starts on Codex
     assert "availability_skipped" not in meta
 
 
@@ -122,10 +122,10 @@ def test_budget_aware_routes_to_what_will_run(router_settings):
     _live_snapshot()
     ctx = engine.build_context("re-imagine the router classification in general, across everything")
     decision, meta = engine.decide_with_outcome(ctx)
-    # Seed "Architecture & design" chain is [grok, codex, claude]: Grok (Cursor
-    # premium) and Codex (5-hour at 100%) are at their limit → Claude runs first.
+    # Seed "Architecture & design" chain is [codex, claude, auto]: Codex
+    # (5-hour at 100%) is at its limit → Claude runs first.
     assert decision.target.agent == "claude"
-    assert [n.split(" ")[0] for n in meta["availability_skipped"]] == ["cursor/grok-4.6", "codex/default"]
+    assert [n.split(" ")[0] for n in meta["availability_skipped"]] == ["codex/default"]
     assert "5-hour 100%" in decision.reason
 
 

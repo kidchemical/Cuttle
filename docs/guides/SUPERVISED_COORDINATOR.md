@@ -22,7 +22,7 @@ User ↔ Codex CLI (GPT-5.6 Sol, reasoning low) ↔ Cursor Agent CLI (Auto)
 | `chat_run_registry` | Cancel in-flight worker procs | Used on `/coordinate cancel` |
 | Slash palette `controlCommand` | Native chips that never get sticky-prefixed | `/coordinator`, `/coordinate` |
 
-Direct Auto → Grok → Codex fallback remains valid. Supervised mode is composable
+Direct routing with its own fallback chain remains valid. Supervised mode is composable
 (config hooks exist) but **not** enabled in production policy by this change.
 
 ## Responsibility boundaries
@@ -32,7 +32,7 @@ Direct Auto → Grok → Codex fallback remains valid. Supervised mode is compos
 - **Worker** — implement the packet; return a structured report (+ raw output retained).
 - **Cuttle** — durable state, budgets, cancellation, economic gates, telemetry events.
 
-The initial diet-frontier profile sets `may_edit_repo=false` on the coordinator: it
+The starter profile (id `diet-frontier`) sets `may_edit_repo=false` on the coordinator: it
 plans/delegates/reviews/communicates; it does not edit the repo itself.
 
 ## Strategy typing
@@ -48,12 +48,17 @@ plans/delegates/reviews/communicates; it does not edit the repo itself.
 Worker identity remains a normal `ExecutionTarget` (e.g. `cursor`/`auto`). Supervised
 is **never** encoded as agent name `supervised`.
 
-## Initial profile: `diet-frontier`
+## Starter profile: `diet-frontier`
+
+"Coordinator → worker (Codex plans, Cursor implements)". No model pins and no
+billing assumption: each CLI runs its own default model on the user's own plan.
+Point the coordinator at a stronger model, or record the real economic source,
+in the profile.
 
 | Role | Harness | Model | Reasoning | Economic source (recorded) |
 |---|---|---|---|---|
-| Coordinator | Codex CLI | `gpt-5.6-sol` (configurable) | Cuttle `low` → Codex `model_reasoning_effort=low` | `codex_chatgpt_allocation` |
-| Worker | Cursor Agent CLI | `auto` | — | `cursor_auto_promo` |
+| Coordinator | Codex CLI | CLI default (configurable) | Cuttle `low` → Codex `model_reasoning_effort=low` | `unknown` |
+| Worker | Cursor Agent CLI | `auto` | — | `unknown` |
 | Reviewer | same as coordinator | — | — | — |
 | Max follow-ups | 1 (configurable) | | | |
 

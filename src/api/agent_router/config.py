@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from api.agent_router.registry import (
     DEFAULT_CODEX_FRONTIER,
     DEFAULT_CURSOR_AUTO,
-    DEFAULT_CURSOR_GROK,
     validate_execution_target,
     validate_openai_router_model,
 )
@@ -31,7 +30,7 @@ def _default_config() -> RouterConfig:
             api_model="gpt-4o-mini",
         ),
         default_target=DEFAULT_CURSOR_AUTO,
-        escalation_target=DEFAULT_CURSOR_GROK,
+        escalation_target=DEFAULT_CODEX_FRONTIER,
         fallbacks=FallbackPolicy(ordered=[DEFAULT_CODEX_FRONTIER]),
     )
 

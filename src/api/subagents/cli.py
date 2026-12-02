@@ -7,7 +7,7 @@ Examples::
 
     .venv\\Scripts\\python.exe -m api.subagents spawn --parent CH-000535 --wait --json \\
         --child "{\\"title\\":\\"Chef A\\",\\"agent\\":\\"cursor\\",\\"message\\":\\"...\\"}" \\
-        --child "{\\"title\\":\\"Chef B\\",\\"agent\\":\\"cursor\\",\\"model\\":\\"grok-4.6\\",\\"effort\\":\\"low\\",\\"message\\":\\"...\\"}"
+        --child "{\\"title\\":\\"Chef B\\",\\"agent\\":\\"cursor\\",\\"effort\\":\\"low\\",\\"message\\":\\"...\\"}"
     .venv\\Scripts\\python.exe -m api.subagents status --parent CH-000535 --json
     .venv\\Scripts\\python.exe -m api.subagents wait BATCH_ID --json
     .venv\\Scripts\\python.exe -m api.subagents message --session CH-000540 --text "follow up" --wait --json

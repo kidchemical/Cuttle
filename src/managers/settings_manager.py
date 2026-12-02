@@ -108,7 +108,7 @@ class SettingsManager:
                     "agent_model": "auto",
                 },
                 "default_target": {"agent": "cursor", "model": "auto"},
-                "escalation_target": {"agent": "cursor", "model": "grok-4.6"},
+                "escalation_target": {"agent": "codex", "model": ""},
                 "fallbacks": {
                     "ordered": [{"agent": "codex", "model": ""}]
                 },
