@@ -1,5 +1,5 @@
 """The per-toggle System care sweeps (job hygiene, machine resources) and the host-measured wake triggers:
-job finished while idle, job output gone quiet, GPU/Editor overlap."""
+job finished while idle, job output gone quiet, GPU overlap."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ def _owner(chat, *, state="watch", watches=(), processes=()):
             "watches": list(watches), "waits": [], "processes": list(processes)}
 
 
-def _unity(pid):
-    return {"pid": pid, "name": "Unity", "create_time": 1.0, "rss": 1, "children": []}
+def _proc(pid, *children, name="app"):
+    return {"pid": pid, "name": name, "create_time": 1.0, "rss": 1, "children": list(children)}
 
 
 def _schedule(chats, **kw):
@@ -36,12 +36,16 @@ def test_quiet_job_heavy_overlap_disk_and_finished_news_are_measured():
     assert [r["job_id"] for r in ms.stalled(rows, 20, NOW)] == ["a"]  # no signal / armed timer: never "quiet"
     assert ms.stalled(rows, 30, NOW) == []
 
-    tree = {"owners": [_owner(2, processes=[_unity(10)]), _owner(5, processes=[_unity(20)])]}
-    both = ms.overlap(ms.heavy(tree, [{"pid": 20, "name": "Unity", "used_mb": 900}], ["2"]))
-    assert sorted((r["handle"], r["kind"]) for r in both) == [("CH-000002", "editor"), ("CH-000005", "editor")]
-    assert ms.overlap(ms.heavy(tree, [], ["7"])) == []  # neither is this chat's
-    alone = ms.heavy({"owners": [_owner(2, processes=[_unity(10)])]}, [{"pid": 99, "name": "comfy", "used_mb": 1}], ["2"])
-    assert ms.overlap(alone) == []  # a GPU app no agent started is listed, not an overlap
+    # Any program on the GPU counts, found through the agent's process tree (a child of its root here).
+    tree = {"owners": [_owner(2, processes=[_proc(10, _proc(11))]), _owner(5, processes=[_proc(20)])]}
+    gpu = [{"pid": 11, "name": "renderer", "used_mb": 900}, {"pid": 20, "name": "trainer", "used_mb": 400}]
+    both = ms.overlap(ms.heavy(tree, gpu, ["2"]))
+    assert sorted((r["handle"], r["root"], r["name"]) for r in both) == [("CH-000002", 10, "renderer"),
+                                                                          ("CH-000005", 20, "trainer")]
+    assert ms.overlap(ms.heavy(tree, gpu, ["7"])) == []  # neither is this chat's
+    assert ms.overlap(ms.heavy(tree, gpu[:1], ["2"])) == []  # an agent process off the GPU is not a GPU job
+    foreign = [gpu[0], {"pid": 99, "name": "desktop", "used_mb": 900}]
+    assert ms.overlap(ms.heavy(tree, foreign, ["2"])) == []  # a GPU app no agent started is listed, not an overlap
 
     assert ms.disk_low({"total": 100 * 1024 ** 3, "free": 2 * 1024 ** 3})
     assert not ms.disk_low({"total": 10 * 1024 ** 4, "free": 200 * 1024 ** 3})
@@ -74,14 +78,16 @@ def test_quiet_output_and_gpu_overlap_wake_the_supervisor_once_each(chats, monke
     db, _o, sup, target, _f = chats
     other = db.create_chat_session(_o, "other lane")
     watch = {"job_id": "bake", "kind": "unit", "unit": "bake.service", "label": "Light bake", "started_at": 1.0}
-    tree = {"owners": [_owner(target, watches=[watch], processes=[_unity(10)]), _owner(other, processes=[_unity(20)])]}
+    tree = {"owners": [_owner(target, watches=[watch], processes=[_proc(10)]), _owner(other, processes=[_proc(20)])]}
     monkeypatch.setattr(system_care, "_work_tree", lambda: tree)
+    monkeypatch.setattr(ms, "_nvidia_apps", lambda: (True, [{"pid": 10, "name": "bake", "used_mb": 700},
+                                                            {"pid": 20, "name": "trainer", "used_mb": 900}]))
     monkeypatch.setattr(ms, "progress_at", lambda row: __import__("time").time() - 40 * 60 - 30)
     sched = _schedule(chats, system="none", checkpoints={"log_stalled": {"minutes": 30}, "gpu_overlap": {}})
     checkins = _tick(chats, sched, _snap("busy"), monkeypatch)
     quiet, gpu = _checkins(checkins, "log_stalled"), _checkins(checkins, "gpu_overlap")
     assert len(quiet) == 1 and "Light bake" in quiet[0]["payload"]["text"] and "quiet 40 min" in quiet[0]["payload"]["text"]
-    assert len(gpu) == 1 and f"CH-{other:06d} Unity Editor" in gpu[0]["payload"]["text"]
+    assert len(gpu) == 1 and f"CH-{other:06d} GPU app `trainer`" in gpu[0]["payload"]["text"]
     for c in checkins:
         store.finish(c["id"], "done", {})
     assert len(_tick(chats, sched, _snap("busy"), monkeypatch)) == len(checkins)  # already told: no new wake

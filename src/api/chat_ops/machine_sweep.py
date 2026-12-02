@@ -8,8 +8,8 @@ supervised chat and its sub-agents (the *lineage*):
 * jobs it still runs: watched units and pids (``api.job_watch`` records, with
   systemd SubState and armed timers), background waits, and when each last
   showed progress (its status/activity file or the unit's journal);
-* GPU compute apps (``nvidia-smi``) and Unity Editors, with the agent chat that
-  owns each, so two heavy jobs running at once are visible;
+* GPU apps (``nvidia-smi``), with the agent chat that owns each, so two heavy
+  jobs running at once are visible;
 * disk free on the chat's checkout and the Cuttle home;
 * armed transient systemd user timers (``systemd-run --on-calendar``) on this
   machine, and active mesh jobs on other paired machines;
@@ -20,8 +20,7 @@ mesh jobs ride in the check-in as the **Job hygiene sweep**; with ``memory`` on,
 memory, disk and GPU/VRAM as **Machine resources** (and low disk wakes the
 supervisor once per episode). Each section says what to do. Independently, three checkpoints read the
 same data: ``log_stalled`` (a running job's progress signal stopped for N min),
-``gpu_overlap`` (two agent-owned GPU apps or Unity Editors at once, one of them
-the lineage's) and ``job_finished`` (a detached job ended and its chat is not
+``gpu_overlap`` (two agent-owned GPU apps at once, one of them the lineage's) and ``job_finished`` (a detached job ended and its chat is not
 working). Each fires once per occurrence; the schedule result keeps what was told.
 
 The pure part takes plain dicts; ``read`` is the only function that touches the
@@ -41,7 +40,6 @@ DISK_LOW_PERCENT = 5
 # supervisor is woken about it.
 JOB_FINISHED_GRACE_SEC = 90
 DEFAULT_STALL_MIN = 20
-_UNITY = ('unity', 'unity.exe')
 # GPU apps no agent started are listed only from this size up.
 _FOREIGN_GPU_MIN_MB = 500
 _MAX_ROWS = 12
@@ -108,18 +106,15 @@ def stalled(rows: Iterable[Mapping[str, Any]], minutes: int, now: float) -> List
 
 
 def heavy(tree: Mapping[str, Any], gpu_apps: Iterable[Mapping[str, Any]], chats: Iterable[Any]) -> List[Dict[str, Any]]:
-    """GPU compute apps and Unity Editors, each with the agent chat that owns it
-    (``handle`` '' for one no agent started). ``root`` is the owning process tree's root."""
+    """GPU apps, each with the agent chat that owns it (``handle`` '' for one no
+    agent started), one row per owning process tree (``root``). Any program on the
+    GPU counts the same way; Cuttle keeps no list of app names."""
     mine = {str(c) for c in chats}
     owner_of: Dict[int, Tuple[Mapping[str, Any], int]] = {}
-    editors = []
     for owner in _owners(tree.get('owners')):
         for root in owner.get('processes') or ():
             for node in _nodes(root):
-                pid = int(node.get('pid') or 0)
-                owner_of[pid] = (owner, int(root.get('pid') or 0))
-                if str(node.get('name') or '').lower() in _UNITY:
-                    editors.append((owner, int(root.get('pid') or 0), node))
+                owner_of[int(node.get('pid') or 0)] = (owner, int(root.get('pid') or 0))
     rows: Dict[Tuple[str, int], Dict[str, Any]] = {}
     for app in gpu_apps or ():
         pid = int(app.get('pid') or 0)
@@ -128,17 +123,8 @@ def heavy(tree: Mapping[str, Any], gpu_apps: Iterable[Mapping[str, Any]], chats:
             continue  # a browser's or desktop's small GPU process is not a job
         key = (str(owner.get('chat_session_id') or ''), root)
         row = rows.setdefault(key, {'handle': owner.get('handle') or '', 'pid': pid, 'root': root,
-                                    'name': app.get('name') or '', 'kind': 'gpu', 'used_mb': 0,
-                                    'mine': key[0] in mine})
+                                    'name': app.get('name') or '', 'used_mb': 0, 'mine': key[0] in mine})
         row['used_mb'] += int(app.get('used_mb') or 0)
-    for owner, root, node in editors:
-        key = (str(owner.get('chat_session_id') or ''), root)
-        row = rows.setdefault(key, {'handle': owner.get('handle') or '', 'pid': int(node.get('pid') or 0),
-                                    'root': root, 'name': node.get('name') or 'Unity', 'kind': 'editor',
-                                    'used_mb': 0, 'mine': key[0] in mine})
-        if row['kind'] == 'gpu':
-            row['kind'] = 'editor'  # an Editor on the GPU: name it as the Editor
-            row['name'] = node.get('name') or row['name']
     return sorted(rows.values(), key=lambda r: (not r['mine'], -r['used_mb']))
 
 
@@ -205,7 +191,7 @@ def checkpoint_lines(cid: str, items: List[Mapping[str, Any]], now: float) -> Li
     if cid == 'log_stalled':
         return [_job_line(r, now).lstrip('- ') + f" (quiet {r['quiet_min']} min)" for r in items]
     if cid == 'gpu_overlap':
-        return [f"{r['handle']} {'Unity Editor' if r['kind'] == 'editor' else 'GPU app'} `{r['name']}` PID {r['pid']}"
+        return [f"{r['handle']} GPU app `{r['name']}` PID {r['pid']}"
                 + (f" · {r['used_mb']} MB VRAM" if r.get('used_mb') else '') for r in items]
     out = []
     for r in items:
@@ -226,7 +212,7 @@ def section(m: Optional[Mapping[str, Any]], *, now: Optional[float] = None) -> L
     if h is not None:
         lines += ['', '**Job hygiene sweep** (Clean up leftover processes is on): before you end this turn, check '
                   'the jobs below and act on anything wrong: a job stuck or running away (a log that stopped '
-                  'moving, a Unity Editor left in Play mode, a script waiting on itself), a timer or scheduled '
+                  'moving, an app left in a run or play state, a script waiting on itself), a timer or scheduled '
                   'task that will fire again after its job is done, a chat still "waiting for" work that already '
                   'finished. End or disable only what this job started and nothing still needs; ask the chat when '
                   'you cannot tell. For other machines (ssh, Windows scheduled tasks), check them yourself when '
@@ -260,11 +246,11 @@ def section(m: Optional[Mapping[str, Any]], *, now: Optional[float] = None) -> L
                          + (' · **low**' if d.get('low') else ''))
         rows = r_.get('heavy') or []
         if rows:
-            lines.append('- GPU / Editor: ' + '; '.join(
-                f"{x['handle'] or 'not an agent'} {'Unity Editor' if x['kind'] == 'editor' else '`' + x['name'] + '`'}"
+            lines.append('- GPU: ' + '; '.join(
+                f"{x['handle'] or 'not an agent'} `{x['name']}`"
                 f" PID {x['pid']}" + (f" {x['used_mb']} MB VRAM" if x.get('used_mb') else '') for x in rows[:_MAX_ROWS]))
         elif r_.get('gpu_read'):
-            lines.append('- GPU / Editor: nothing running.')
+            lines.append('- GPU: nothing running.')
     return lines
 
 

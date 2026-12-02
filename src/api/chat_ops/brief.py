@@ -45,7 +45,7 @@ DEFAULT_SYSTEM = {'processes': True, 'memory': False, 'display': False}
 
 CHECKPOINT_LABELS = {'milestone': 'Tasks milestones', 'tests': 'test runs', 'repeat_failures': 'repeated failures',
                      'watched_paths': 'watched files', 'job_finished': 'a background job finishing while the chat idles',
-                     'log_stalled': "a job's output going quiet", 'gpu_overlap': 'GPU or Unity Editor jobs overlapping'}
+                     'log_stalled': "a job's output going quiet", 'gpu_overlap': 'GPU jobs overlapping'}
 
 FOCUS_MAX = 2000
 

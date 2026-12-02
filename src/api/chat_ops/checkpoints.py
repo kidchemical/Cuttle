@@ -57,12 +57,12 @@ CHECKPOINTS = {
     'log_stalled': {
         'label': 'Job output went quiet',
         'help': "A running job's log or progress has not moved for N minutes.",
-        'ask': 'Look at its log or window: a stuck run (a Unity Editor in Play mode waiting on itself, a hung '
+        'ask': 'Look at its log or window: a stuck run (an app left in a run or play state, a hung '
                'download, a retry loop) needs stopping and a fix; a long quiet step that is still alive needs nothing.',
     },
     'gpu_overlap': {
-        'label': 'GPU or Editor jobs overlap',
-        'help': 'Two agent-started GPU apps or Unity Editors run at once, one of them this chat\'s.',
+        'label': 'GPU jobs overlap',
+        'help': 'Two agent-started GPU apps run at once, one of them this chat\'s.',
         'ask': 'They compete for VRAM and the GPU and can skew each other\'s results (benchmarks, captures). '
                'Decide which waits, and tell the owning chat.',
     },

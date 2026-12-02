@@ -305,7 +305,7 @@
         { id: 'watched_paths', label: 'Watched files change (schemas, API contracts…)' },
         { id: 'job_finished', label: 'A background job of this chat finishes and the chat stays idle' },
         { id: 'log_stalled', label: 'A running job’s output stops moving' },
-        { id: 'gpu_overlap', label: 'Two GPU or Unity Editor jobs from agents run at once' },
+        { id: 'gpu_overlap', label: 'Two GPU jobs from agents run at once' },
     ];
     const CHECKPOINT_PRESETS = {
         milestone: { on: true, do: 'wake' },
