@@ -1464,8 +1464,8 @@ def format_claude_usage_markdown(data: Dict[str, Any]) -> str:
             lines.append(f"Limit resets available: **{sum(r['left'] for r in resets)}** "
                          "(use one with `/limit-reset` in Claude Code)")
             for r in resets:
-                when = (datetime.fromtimestamp(r["ends_at"]).strftime("%b %-d, %Y")
-                        if r.get("ends_at") else "no expiry")
+                end = datetime.fromtimestamp(r["ends_at"]) if r.get("ends_at") else None
+                when = f"{end:%b} {end.day}, {end.year}" if end else "no expiry"  # no %-d on Windows
                 state = " · paused" if r.get("paused") else ("" if r.get("usable_now") else " · not usable yet")
                 lines.append(f"- {r['label']}: {r['left']} left · use by {when}{state}")
         elif resets == []:

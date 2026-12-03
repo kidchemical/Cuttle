@@ -319,7 +319,8 @@ def test_one_spent_group_is_not_an_account_block():
 def test_usage_provider_is_registered_for_meters():
     from api.gizmos import usage as gizmo_usage
 
-    assert {"agent": "antigravity", "label": "Antigravity"} in gizmo_usage.providers()
+    rows = {p["agent"]: p for p in gizmo_usage.providers()}
+    assert rows["antigravity"]["label"] == "Antigravity"
 
 
 # ── error shaping ───────────────────────────────────────────────────────────

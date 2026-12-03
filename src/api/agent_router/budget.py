@@ -87,7 +87,8 @@ def _fmt_reset(ts: Optional[float]) -> str:
     if not ts:
         return ""
     try:
-        return datetime.fromtimestamp(float(ts)).strftime("%-I:%M %p")
+        at = datetime.fromtimestamp(float(ts))
+        return f"{at.hour % 12 or 12}:{at:%M %p}"  # no %-I on Windows
     except Exception:
         return ""
 

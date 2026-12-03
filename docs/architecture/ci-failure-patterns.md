@@ -130,6 +130,16 @@ Looks like `symlink ancestor refused: …/temp`, `File exists: …/temp`, or an
 - **Fix:** create scratch dirs with `exist_ok=True` under pytest's `tmp_path`;
   rerun a network failure once and note it.
 
+### 8. Platform-only format codes (Windows)
+
+Looks like `ValueError: Invalid format string` from `strftime`.
+
+- **Cause:** glibc's no-padding flags (`%-d`, `%-I`) are not in the Windows C
+  runtime. A caller that catches the error silently loses the text instead.
+- **Fix:** format in an f-string: `f"{dt:%b} {dt.day}"`,
+  `f"{dt.hour % 12 or 12}:{dt:%M %p}"`.
+- **Caught by:** `quality/test_strftime_portable.py`, on every OS.
+
 ## Ledger
 
 One line per CI failure that reached GitHub: date, workflow/job, theme, test or
@@ -137,6 +147,8 @@ step, fix. Keep entries short; the theme sections hold the explanation.
 
 | Date | Job | Theme | Failure | Fix |
 |---|---|---|---|---|
+| 2026-12-02 | Quality / python (windows) | 8 | `test_claude_plan_limits_show_resets_and_credits`: `/usage` formatted limit-reset dates with `%-d` (the router budget's `%-I` failed silently the same way) | f-string formats; `quality/test_strftime_portable.py` |
+| 2026-12-02 | Quality / python (both) + local release-check | 4 | `test_usage_provider_is_registered_for_meters` compared whole provider dicts; a new `billing` key broke it | assert by agent id and label |
 | 2026-11-26 | Quality / python (ubuntu, tag build) | 5 | `test_message_sent_while_waiting_steers_into_the_live_run`: the fake CLI echoed the steer before the receipt was built, so it started `delivered` (passed on the PR run of the same commit) | test accepts pending or delivered with a matching `delivered_at` |
 | 2026-11-25 | pre-push fast tier (v0.13.3) | 4 | ran `diagnostics/test_api_key.py` (async, paid API): the `platform` stem matched `platform.openai.com`, and pytest ignores `collect_ignore` for files named on the command line | fast tier filters conftest `collect_ignore` itself |
 | 2026-11-25 | local release-check (v0.13.3) | 4 | `test_shortcut_script_keeps_the_installed_builds_cuttle_lnk` anchored on a list a `.ps1` refactor moved; the push tier never ran it because only `.py/.js/.css/.html` changes selected related tests | test anchor updated; `.ps1/.sh/.cmd` now select tests that name the script |
