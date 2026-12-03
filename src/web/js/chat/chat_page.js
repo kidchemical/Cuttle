@@ -6447,12 +6447,15 @@
 
     // The shared popup owns rendering, navigation, focus and file opening.
     function openPendingDiffModal(relPath, opts) {
-        if (!currentProject || !currentProject.path || !relPath) return;
+        // A worktree chat lists its checkout's files, so the diff must ask
+        // that checkout too (the parent project rejects its repo_root).
+        const gitPath = effectiveGitPath();
+        if (!gitPath || !relPath) return;
         const options = opts || {};
         const repos = pendingChangesCtl ? pendingChangesCtl.getRepos() : [];
         const repoRoot = options.repoRoot || (repos.length === 1 ? repos[0].repo_root : null);
         return window.CuttleDiffModal.open({
-            projectPath: currentProject.path,
+            projectPath: gitPath,
             repoRoot: repoRoot,
             file: relPath,
             files: pendingChangesCtl && repoRoot ? pendingChangesCtl.getFilesForRepo(repoRoot) : [relPath],
