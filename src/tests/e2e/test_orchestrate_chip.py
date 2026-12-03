@@ -13,6 +13,7 @@ import json
 
 from playwright.sync_api import expect
 
+from .control_helpers import shot
 from .test_shared_diff_modal import (  # noqa: F401
     IsolatedAPI,
     apply_request_guard,
@@ -101,7 +102,7 @@ def test_orchestrate_chip_picks_playbook_and_default(surface):
     modal.locator("#orchChipDefault").check()
     expect(modal.locator("#orchChipDefault")).to_be_disabled()
     assert puts == [("default", "fast")]
-    page.screenshot(path="temp/orchestrate-chip-modal.png")
+    page.screenshot(path=shot("orchestrate-chip-modal.png"))
     page.locator("#chipConfigDone").click()
     expect(chip.locator(".slash-chip-seg--model")).to_have_text("Fast")
     assert not errors, errors
@@ -136,5 +137,5 @@ def test_orchestrator_app_duplicates_toggles_and_adds_temporary_agent(surface):
     assert members[0] == {"profile": "grunt", "on": False}
     assert members[1]["agent"] == "cursor" and members[1]["on"] is True and members[1]["name"]
     assert saved[-1]["id"] == "default-copy"
-    page.screenshot(path="temp/orchestrator-temp-agent.png", full_page=True)
+    page.screenshot(path=shot("orchestrator-temp-agent.png"), full_page=True)
     assert not errors, errors

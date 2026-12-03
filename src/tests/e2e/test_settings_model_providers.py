@@ -2,7 +2,7 @@
 import json
 from urllib.parse import urlparse
 from playwright.sync_api import expect
-from .control_helpers import choose
+from .control_helpers import choose, shot
 from .test_settings_agents import AgentWorld, open_settings
 from .test_shared_diff_modal import browser, static_server  # noqa: F401
 
@@ -78,7 +78,7 @@ def test_picker_custom_refresh_temperature_failure_and_phone(browser, static_ser
         world.fail_save = False; world.fail_models = False; page.evaluate('saveCompletionProviders()')
         expect(select).to_have_value('future/custom'); assert world.preferences['chain'][0]['model'] == 'future/custom'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        page.locator('#panel-agents').screenshot(path='temp/background-helpers-phone.png')
+        page.locator('#panel-agents').screenshot(path=shot('background-helpers-phone.png'))
         page.set_viewport_size({'width':1280,'height':900}); assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     finally: page.close()
 

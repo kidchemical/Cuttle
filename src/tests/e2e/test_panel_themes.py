@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import pytest
 from playwright.sync_api import expect
 from .test_shared_diff_modal import browser, static_server, apply_request_guard  # noqa: F401
+from .control_helpers import shot
 
 THEMES = ['dark', 'midnight', 'light', 'sakura', 'mint', 'lavender', 'paper',
           'graphite', 'onyx', 'nord', 'rgb', 'synthwave', 'glitch', 'matrix']
@@ -92,7 +93,7 @@ def test_gizmo_previews_docks_and_unselected_controls_follow_theme(browser, stat
             assert page.evaluate(CONTRAST, colors) >= 1.5, (theme, selector, colors)
         assert page.locator('.shell-gizmo-popover button.is-current').evaluate('el => getComputedStyle(el).borderColor') != page.locator('.shell-gizmo-popover button:not(.is-current):not(.cuttle-info)').evaluate('el => getComputedStyle(el).borderColor')
         if theme in ['dark', 'light', 'sakura', 'matrix']:
-            page.screenshot(path=f'temp/ui-gizmos-theme-{theme}.png')
+            page.screenshot(path=shot(f'ui-gizmos-theme-{theme}.png'))
         page.set_viewport_size({'width': 320, 'height': 900})
         page.locator('#dockProbes').evaluate('el => el.remove()')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

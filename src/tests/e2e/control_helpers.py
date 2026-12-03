@@ -1,4 +1,14 @@
-"""Shared page helpers: the visible dropdown (real UI events) and a text contrast audit."""
+"""Shared page helpers: the visible dropdown (real UI events), a text contrast audit and screenshot paths."""
+from pathlib import Path
+
+# Repo-root temp/ (gitignored), whatever directory pytest was started from.
+SHOTS = Path(__file__).resolve().parents[3] / 'temp'
+
+
+def shot(name):
+    return str(SHOTS / name)
+
+
 def choose(page, select, value):
     select.locator('..').locator('.cuttle-combo-trigger').click()
     page.locator('.cuttle-combo-popup [role="option"][data-value="' + value + '"]').click()

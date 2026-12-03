@@ -120,6 +120,8 @@ electron/out/
 
 # Cuttle agent scratch (no trailing slash: also matches a symlinked temp)
 /temp
+# Same scratch made by tools run from src/ (tests resolve the root temp/ instead)
+/src/temp
 
 # Generated YouTube/promo renders (rebuild via src/scripts/utilities/promo_video.py)
 docs/media/promo/

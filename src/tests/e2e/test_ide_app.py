@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 import pytest
 
 from tests.browser_guard import launch_chromium
+from .control_helpers import shot
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 ORIGIN = "http://ide.test"
@@ -209,7 +210,7 @@ def test_workspace_palette_and_wallpaper(page, theme):
             assert p["accent"] == "#8b5cf6"
             assert p["text"] == ("#1a202c" if theme == "light" else "#e2e8f0")
         if video and theme in ("dark", "light", "sakura", "matrix"):
-            page.screenshot(path=f"temp/ide-theme-{theme}.png")
+            page.screenshot(path=shot(f"ide-theme-{theme}.png"))
     assert _editor_text(page) == "# Demo\nhello world\n"
     assert not page.errors
 
@@ -257,12 +258,12 @@ def test_shell_appearance_reaches_nested_chat(page):
     }""")
     # The theme bridge updates inherited chrome ink as well as editor ink.
     assert ide.locator(".ide-title-left").evaluate("el => getComputedStyle(el).color") == "rgb(74, 43, 58)"
-    page.screenshot(path="temp/ide-shell-video.png")
+    page.screenshot(path=shot("ide-shell-video.png"))
     # Sidebar remains usable in a narrow split pane, including the header controls.
     page.set_viewport_size({"width": 580, "height": 800})
     ide.locator("[data-view='search']").click()
     assert ide.locator("[data-view-panel='search']").is_visible()
-    page.screenshot(path="temp/ide-shell-narrow.png")
+    page.screenshot(path=shot("ide-shell-narrow.png"))
     assert not page.errors
 
 
@@ -301,7 +302,7 @@ def test_minimap_follows_live_light_theme_changes(page, project):
         # The main editor must keep showing the Cuttle glass panel underneath.
         assert page.locator('.monaco-editor-background').first.evaluate(
             "el => getComputedStyle(el).backgroundColor") == 'rgba(0, 0, 0, 0)'
-    page.screenshot(path='temp/ide-minimap-light.png')
+    page.screenshot(path=shot('ide-minimap-light.png'))
     assert not page.errors
 
 

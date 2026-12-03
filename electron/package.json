@@ -1,6 +1,6 @@
 {
     "name":  "cuttle-desktop",
-    "version":  "0.16.0",
+    "version":  "0.16.1",
     "description":  "Cuttle - AI Agent Framework Desktop Application",
     "main":  "main.js",
     "desktopName":  "cuttle-desktop.desktop",
@@ -34,7 +34,7 @@
                          "electron-squirrel-startup":  "^1.0.0"
                      },
     "devDependencies":  {
-                            "electron":  "^45.3.4",
+                            "electron":  "^45.5.0",
                             "electron-builder":  "^26.18.0"
                         },
     "build":  {

@@ -10,12 +10,12 @@
 python-dotenv>=1.2.4
 
 # AI and LLM functionality (llm_complete, vision_prepass, chat_tts)
-openai[realtime]>=3.41.0
-anthropic>=2.3.0
+openai[realtime]>=3.62.0
+anthropic>=2.14.0
 
 # Image and PDF handling (chat attachment pipeline via vision_prepass)
 pillow>=13.0.0
-pypdfium2>=5.14.0
+pypdfium2>=5.15.2
 
 # System monitoring and process management (daemon, process_kill_safety, workers)
 psutil>=7.2.2
@@ -33,7 +33,7 @@ flask-cors>=6.0.5
 flask-limiter>=4.1.1
 flask-sock>=0.7.0
 # WebSocket client (sync API): mesh comfyui_prompt jobs follow ComfyUI's /ws node events
-websockets>=15.0
+websockets>=17.4
 pywinpty>=3.1.2; sys_platform == "win32"
 
 # Auth and transport security
@@ -48,4 +48,4 @@ SecretStorage>=3.5.0; sys_platform == "linux"
 jeepney>=0.9.0; sys_platform == "linux"
 
 # Config parsing (agent catalogs, project commands/actions, dashboards)
-PyYAML>=6.0.3
+PyYAML>=6.0.4
