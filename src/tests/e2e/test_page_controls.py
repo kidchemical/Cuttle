@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import expect
 from .test_settings_model_providers import ProviderWorld
 from .test_settings_agents import open_settings
-from .control_helpers import choose
+from .control_helpers import choose, shot
 from .test_shared_diff_modal import browser, static_server, apply_request_guard  # noqa: F401
 
 
@@ -116,7 +116,7 @@ def test_apps_launcher_and_context_menu_fit_the_shell_panel(browser, static_serv
         menu = frame.locator('#appsMenu')
         expect(menu).to_be_visible()
         assert menu.evaluate('el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }')
-        page.screenshot(path=f'temp/ui-apps-frame-{width}.png')
+        page.screenshot(path=shot(f'ui-apps-frame-{width}.png'))
         page.keyboard.press('Escape')
         expect(menu).to_be_hidden()
         frame.locator('#appsSearch').fill('test')
@@ -179,7 +179,7 @@ def test_settings_dropdowns_float_without_resizing_and_share_the_skin(browser, s
             const style = getComputedStyle(el), a = luminance(style.color), b = luminance(style.backgroundColor);
             return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5;
         }''')
-        page.screenshot(path=f'temp/ui-settings-{theme}-{width}.png')
+        page.screenshot(path=shot(f'ui-settings-{theme}-{width}.png'))
         page.keyboard.press('Escape')
         expect(menu).to_be_hidden()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -255,7 +255,7 @@ def test_app_pages_fit_narrow_panels_and_use_the_shared_controls(browser, static
         page.add_style_tag(content='*, *::before, *::after { transition: none !important; animation: none !important; }')
         page.evaluate("CuttleUiBoot.applyTheme('light')")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), page_name
-        page.screenshot(path=f'temp/ui-{page_name}-{width}.png')
+        page.screenshot(path=shot(f'ui-{page_name}-{width}.png'))
         assert not errors, errors
     finally:
         context.close()

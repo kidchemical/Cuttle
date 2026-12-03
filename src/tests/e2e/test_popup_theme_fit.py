@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 from .test_shared_diff_modal import browser, static_server, apply_request_guard  # noqa: F401
 from .test_panel_themes import THEMES, CONTRAST
 from .test_whats_new import _shell_modal_markup
+from .control_helpers import shot
 
 
 def popup_page(browser, static_server, *, shell=False, width=1024, height=768):
@@ -116,7 +117,7 @@ def test_supervision_editor_fits_and_uses_shared_controls(browser, static_server
         assert form.locator('.chat-supervision-dialog-body').evaluate('el => el.scrollHeight > el.clientHeight')
         assert form.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
         if width == 1024:
-            page.screenshot(path='temp/supervision-editor-tablet.png')
+            page.screenshot(path=shot('supervision-editor-tablet.png'))
         footer_bounds = footer.bounding_box()
         first_switch = form.get_by_role('switch').first
         first_switch.click()

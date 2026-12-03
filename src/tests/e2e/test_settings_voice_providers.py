@@ -3,7 +3,7 @@ import base64
 import json
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import expect
-from .control_helpers import choose
+from .control_helpers import choose, shot
 from .test_settings_agents import AgentWorld, open_settings
 from .test_shared_diff_modal import browser, static_server  # noqa: F401
 
@@ -119,7 +119,7 @@ def test_voice_and_narrator_catalogs_efforts_custom_defaults_and_save(browser,st
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         for selector in ('#chatTtsModel', '#chatTtsNarratorModel'):
             assert 34 <= page.locator(selector).locator('..').locator('.cuttle-combo-trigger').bounding_box()['height'] <= 65
-        page.locator('#panel-voice').screenshot(path='temp/voice-providers-phone.png')
+        page.locator('#panel-voice').screenshot(path=shot('voice-providers-phone.png'))
         page.set_viewport_size({'width':1280,'height':900}); assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert not errors,errors
     finally: page.close()

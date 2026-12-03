@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import expect
 from .test_settings_agents import AgentWorld, open_settings
 from .test_shared_diff_modal import browser, static_server  # noqa: F401
+from .control_helpers import shot
 
 
 class SettingsWorld(AgentWorld):
@@ -42,10 +43,10 @@ def test_all_settings_tabs_fit_phone_and_desktop(browser, static_server, tab):
                 page.keyboard.press('Enter')
                 assert details.nth(i).get_attribute('open') is not None
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), tab
-        panel.screenshot(path=f'temp/settings-{tab}-phone.png')
+        panel.screenshot(path=shot(f'settings-{tab}-phone.png'))
         page.set_viewport_size({'width': 1200, 'height': 900})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        panel.screenshot(path=f'temp/settings-{tab}-desktop.png')
+        panel.screenshot(path=shot(f'settings-{tab}-desktop.png'))
         assert not errors, errors
     finally:
         page.close()

@@ -4,6 +4,7 @@ import json
 from urllib.parse import urlparse
 
 import pytest
+from .control_helpers import shot
 from .test_shared_diff_modal import static_server, browser, apply_request_guard
 
 
@@ -70,7 +71,7 @@ def test_compact_overview_expand_effort_and_save(surface):
     page,api,errors=surface
     assert page.locator('.re-lane-detail:visible').count()==0
     assert page.locator('#usecase-card').bounding_box()['y']+page.locator('#usecase-card').bounding_box()['height'] < 850
-    page.screenshot(path='temp/router-overview.png',full_page=True)
+    page.screenshot(path=shot('router-overview.png'),full_page=True)
     page.get_by_role('button',name='Writing',exact=True).focus()
     page.keyboard.press('Enter')
     assert page.locator('.re-lane-detail:visible').count()==1
@@ -131,7 +132,7 @@ def test_preview_live_brain_errors_flow_and_mobile(surface):
     assert page.locator('#btn-try-brain').is_disabled()
     page.set_viewport_size({'width':390,'height':844})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path='temp/router-mobile.png',full_page=True)
+    page.screenshot(path=shot('router-mobile.png'),full_page=True)
     assert not errors
 
 

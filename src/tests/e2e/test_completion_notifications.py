@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect
 from .test_chat_action_card_render import CardWorld, _open_card_chat
 from .test_shared_diff_modal import browser, static_server, apply_request_guard, IsolatedAPI  # noqa: F401
+from .control_helpers import shot
 
 FAKE_NOTIFICATION = r'''
 window.osNotices=[];window.permissionRequests=[];
@@ -56,10 +57,10 @@ def test_settings_permission_requires_click_and_privacy_defaults(browser, static
         page.evaluate("Notification.permission='granted';CuttleCompletionNotifications.broker().configure(true,false);window.cuttleCompletionSettings.refresh()")
         expect(page.locator('#completionNotificationsDetails')).not_to_be_checked()
         group = page.locator('.settings-group').filter(has=page.locator('#completionNotificationsButton'))
-        group.screenshot(path='temp/completion-notifications-settings.png')
+        group.screenshot(path=shot('completion-notifications-settings.png'))
         page.set_viewport_size({'width':390,'height':844})
         assert page.locator('#completionNotificationsButton').evaluate('(el) => el.getBoundingClientRect().right <= window.innerWidth')
-        group.screenshot(path='temp/completion-notifications-mobile.png')
+        group.screenshot(path=shot('completion-notifications-mobile.png'))
         assert not errors
     finally:
         page.close()

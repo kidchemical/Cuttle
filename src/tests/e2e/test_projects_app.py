@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 import pytest
 from .test_shared_diff_modal import static_server, browser, apply_request_guard
+from .control_helpers import shot
 
 
 PROJECT = {'id':7, 'name':'Demo', 'description':'A game workspace', 'tags':['game'],
@@ -108,7 +109,7 @@ def test_paths_arrows_drag_test_and_save(page_ctx, static_server):
     save = next(call for call in api.calls if call[:2] == ('PUT','/api/projects/7'))
     assert save[2]['paths'] == ['/host/alternate','/host/demo','D:/Windows/Demo']
     assert not errors
-    page.screenshot(path='temp/projects-locations.png', full_page=True)
+    page.screenshot(path=shot('projects-locations.png'), full_page=True)
 
 
 def test_activity_config_and_typed_remove(page_ctx, static_server):
@@ -151,9 +152,9 @@ def test_register_archive_readonly_and_mobile(page_ctx, static_server):
     page.get_by_role('button', name='Archive project', exact=True).wait_for()
     page.set_viewport_size({'width':390,'height':844})
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
-    page.screenshot(path='temp/projects-mobile.png', full_page=True)
+    page.screenshot(path=shot('projects-mobile.png'), full_page=True)
     page.get_by_role('button', name='Archive project', exact=True).scroll_into_view_if_needed()
-    page.screenshot(path='temp/projects-mobile-bottom.png')
+    page.screenshot(path=shot('projects-mobile-bottom.png'))
     assert not errors
 
 
@@ -195,7 +196,7 @@ def test_working_branch_saves_without_checkout_and_switches_explicitly(page_ctx,
     assert page.locator('.repo-details dd').first.inner_text() == 'dev'
     page.set_viewport_size({'width':390, 'height':844})
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
-    page.screenshot(path='temp/projects-working-branch.png', full_page=True)
+    page.screenshot(path=shot('projects-working-branch.png'), full_page=True)
     assert not errors
 
 
@@ -236,9 +237,9 @@ def test_projects_layout_all_tabs_and_dialog_fit_viewport(browser, static_server
             assert page.locator('.panel').evaluate_all('(panels) => panels.every(p => {const r = p.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth;})')
             if width <= 720:
                 assert page.locator('#tab-content input, #tab-content textarea').evaluate_all('(fields) => fields.every(f => parseFloat(getComputedStyle(f).fontSize) >= 16)')
-        page.screenshot(path=f'temp/projects-repository-{width}-{theme}.png', full_page=True)
+        page.screenshot(path=shot(f'projects-repository-{width}-{theme}.png'), full_page=True)
         page.get_by_role('button', name='Overview', exact=True).click()
-        page.screenshot(path=f'temp/projects-overview-{width}-{theme}.png', full_page=True)
+        page.screenshot(path=shot(f'projects-overview-{width}-{theme}.png'), full_page=True)
         page.get_by_role('button', name='Add project', exact=True).click()
         assert page.locator('#register-dialog').evaluate('(d) => {const r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;}')
         assert page.locator('#register-form [name="path"]').is_visible()
@@ -259,7 +260,7 @@ def test_project_worktree_folder_overrides_and_returns_to_cuttle_default(page_ct
     page.get_by_role('button', name='Save folder', exact=True).click()
     page.get_by_text("Using this project's folder: /example/Game Projects", exact=False).wait_for()
     assert ('POST', '/api/settings/worktrees', {'project_roots': {'7': '/example/Game Projects'}}) in api.calls
-    page.screenshot(path='temp/projects-worktree-folder.png', full_page=True)
+    page.screenshot(path=shot('projects-worktree-folder.png'), full_page=True)
     page.get_by_role('button', name='Use Cuttle default', exact=True).click()
     page.get_by_text('Using the Cuttle default: /big/worktrees', exact=False).wait_for()
     assert api.worktree_roots == {'7': ''}

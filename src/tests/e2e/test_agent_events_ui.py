@@ -3,6 +3,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 from .test_shared_diff_modal import browser,static_server  # noqa: F401
+from .control_helpers import shot
 
 
 @pytest.mark.parametrize('reduced_motion', ['no-preference', 'reduce'])
@@ -89,10 +90,10 @@ def test_feed_and_full_detail(browser,static_server):
         assert page.locator('.feed-step a').get_attribute('href').endswith('&seq=1')
         assert page.locator('.feed-run a').last.get_attribute('href')=='/chat_page.html?chat=1066'
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        page.screenshot(path='temp/agent-feed-desktop.png',full_page=True)
+        page.screenshot(path=shot('agent-feed-desktop.png'),full_page=True)
         page.set_viewport_size({'width':390,'height':800})
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        page.screenshot(path='temp/agent-feed-phone.png',full_page=True)
+        page.screenshot(path=shot('agent-feed-phone.png'),full_page=True)
         page.locator('.feed-advanced summary').click()
         expect(page.locator('[name=agent]')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

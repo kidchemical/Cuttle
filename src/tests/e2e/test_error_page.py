@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 import pytest
 from .test_shared_diff_modal import static_server, browser, apply_request_guard
 from api import error_pages
+from .control_helpers import shot
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def test_server_rendered_404(page, static_server):
     page.locator('#errDetails summary').click()
     assert 'abc123' in page.locator('#errList').inner_text()
     assert page.locator('#errRetry').inner_text() == ''  # no auto-retry for 404
-    page.screenshot(path='temp/err_shot/404.png')
+    page.screenshot(path=shot('err_shot/404.png'))
 
 
 def test_electron_connection_refused_counts_down_and_retries(page, static_server):
@@ -47,7 +48,7 @@ def test_electron_connection_refused_counts_down_and_retries(page, static_server
     assert page.locator('#errTitle').inner_text() == 'Cuttle isn’t answering'
     assert page.locator('#errRetry').inner_text() == 'Retrying in 5s'
     assert 'tray icon' in page.locator('#errFoot').inner_text()
-    page.screenshot(path='temp/err_shot/electron.png')
+    page.screenshot(path=shot('err_shot/electron.png'))
     page.clock.run_for(5500)
     page.locator('#ok').wait_for()
 

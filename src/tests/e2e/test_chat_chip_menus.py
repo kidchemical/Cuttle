@@ -11,6 +11,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from .control_helpers import shot
 from .test_shared_diff_modal import (  # noqa: F401
     IsolatedAPI,
     apply_request_guard,
@@ -51,7 +52,7 @@ def test_chip_dropdowns_overlay_their_own_control_without_moving_modal(surface, 
             menu = popup.bounding_box()
             assert abs(menu['y'] - button['y'] - button['height'] + 1) < 1
             assert abs(menu['x'] - button['x']) < 2
-            page.screenshot(path=f'temp/dropdown-chip-{select_id}-{width}.png')
+            page.screenshot(path=shot(f'dropdown-chip-{select_id}-{width}.png'))
             page.keyboard.press('Escape')
             expect(popup).to_have_count(0)
             expect(modal).to_be_visible()

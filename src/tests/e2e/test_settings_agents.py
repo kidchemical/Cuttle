@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 
 import pytest
 from playwright.sync_api import expect
-from .control_helpers import choose
+from .control_helpers import choose, shot
 from .test_shared_diff_modal import browser, static_server, apply_request_guard, IsolatedAPI  # noqa: F401
 
 AGENTS = [
@@ -378,9 +378,9 @@ def test_rows_keyboard_reload_and_phone_layout(browser, static_server):
         expect(detail).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         expect(page.locator('[data-subpage="git"]')).to_be_hidden()
-        page.locator("#panel-agents").screenshot(path="temp/settings-agents-mobile.png")
+        page.locator("#panel-agents").screenshot(path=shot("settings-agents-mobile.png"))
         page.set_viewport_size({"width": 1280, "height": 900})
-        page.locator("#panel-agents").screenshot(path="temp/settings-agents-desktop.png")
+        page.locator("#panel-agents").screenshot(path=shot("settings-agents-desktop.png"))
         assert not errors
     finally:
         page.close()
