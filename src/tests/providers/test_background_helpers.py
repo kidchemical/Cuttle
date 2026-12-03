@@ -229,13 +229,16 @@ def test_helper_lifecycle_stages_system_prompt_and_unregisters(monkeypatch):
     monkeypatch.setattr(helper.subprocess,'Popen',spawn)
     monkeypatch.setattr('api.chat_run_registry.kill_process_tree',lambda p:killed.append(p))
     request = HelperRequest('title',system='Multi-line\n' + 'context '*2000)
+    # Only this helper's job: other tests in a full run may leave a live one registered.
+    before = {j['query_id'] for j in get_executing_jobs()}
+    mine = lambda: {j['query_id'] for j in get_executing_jobs()} - before
     with helper.helper_process(['/fake/claude','--system-prompt-file','{helper_system_prompt}'],request) as (runner, cwd):
         prompt = Path(captured['args'][2])
         assert prompt.read_text(encoding="utf-8").startswith(request.system)
         assert request.system not in captured['args']
-        assert get_executing_jobs()
+        assert mine()
         assert runner.next()['result'] == 'title'
-    assert not Path(cwd).exists() and not get_executing_jobs() and killed == [proc]
+    assert not Path(cwd).exists() and not mine() and killed == [proc]
 
 
 def test_settings_routes_require_owner_and_round_trip(monkeypatch, tmp_path, isolated):

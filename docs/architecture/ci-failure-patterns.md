@@ -147,6 +147,7 @@ step, fix. Keep entries short; the theme sections hold the explanation.
 
 | Date | Job | Theme | Failure | Fix |
 |---|---|---|---|---|
+| 2026-12-02 | local release-check (v0.16.1) | 4 | `test_helper_lifecycle_stages_system_prompt_and_unregisters` asserted the in-process executing-jobs list was empty; another test's live "Claude Code follow-up" job was still registered | assert only on the helper's own job ids |
 | 2026-12-02 | Quality / python (windows) | 8 | `test_claude_plan_limits_show_resets_and_credits`: `/usage` formatted limit-reset dates with `%-d` (the router budget's `%-I` failed silently the same way) | f-string formats; `quality/test_strftime_portable.py` |
 | 2026-12-02 | Quality / python (both) + local release-check | 4 | `test_usage_provider_is_registered_for_meters` compared whole provider dicts; a new `billing` key broke it | assert by agent id and label |
 | 2026-11-26 | Quality / python (ubuntu, tag build) | 5 | `test_message_sent_while_waiting_steers_into_the_live_run`: the fake CLI echoed the steer before the receipt was built, so it started `delivered` (passed on the PR run of the same commit) | test accepts pending or delivered with a matching `delivered_at` |
