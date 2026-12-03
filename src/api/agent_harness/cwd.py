@@ -19,11 +19,30 @@ def _norm(path: str) -> str:
         return str(path or "")
 
 
-def cwd_alias_candidates(cwd: str) -> list:
-    """Same-repo aliases so git root and ``src/`` / ``source/`` share a session.
+def _inside_repo(path: Path) -> bool:
+    """True when ``path`` or one of its parents holds ``.git`` (filesystem only)."""
+    return any((d / ".git").exists() for d in (path, *path.parents))
 
-    Does **not** include unrelated projects. Cuttle vs Demo Game must
-    never alias each other.
+
+def nested_git_roots(root: Path) -> list:
+    """Git repos one level below a registered folder that is not a repo itself.
+
+    A project can be registered at a folder whose repository sits in a child
+    (any name: ``source/``, ``repo/`` …). Filesystem checks only, no ``git``.
+    """
+    try:
+        if not root.is_dir() or _inside_repo(root):
+            return []
+        from scripts.utilities.git_pending_changes import _iter_git_child_dirs
+        return [child for child in _iter_git_child_dirs(root) if (child / ".git").exists()]
+    except OSError:
+        return []
+
+
+def cwd_alias_candidates(cwd: str) -> list:
+    """Same-project aliases so a CLI session survives the cwd flipping between them:
+    a repo root and its ``src/``, and a registered folder and the repo nested
+    directly under it. Unrelated projects never alias each other.
     """
     out: list = []
     seen = set()
@@ -43,17 +62,22 @@ def cwd_alias_candidates(cwd: str) -> list:
         p = Path(cwd).resolve()
     except Exception:
         return out
-    if p.name.lower() in ("src", "source") and p.parent.exists():
+    if p.name.lower() == "src" and p.parent.exists():
         _add(str(p.parent))
-    for child_name in ("src", "source"):
-        child = p / child_name
-        if child.is_dir():
-            _add(str(child))
+    if (p / "src").is_dir():
+        _add(str(p / "src"))
+    try:
+        if (p / ".git").exists() and not _inside_repo(p.parent):
+            _add(str(p.parent))  # nested repo → the folder it was registered under
+    except OSError:
+        pass
+    for child in nested_git_roots(p):
+        _add(str(child))
     return out
 
 
 def same_project(left: str, right: str) -> bool:
-    """True when both paths are the same folder or a src/source alias of it."""
+    """True when both paths are the same folder or an alias of it (``cwd_alias_candidates``)."""
     if not left or not right:
         return False
     a = {p.lower() for p in cwd_alias_candidates(left)}
@@ -77,7 +101,7 @@ def resolve_harness_cwd(
 
     Preference:
     1. Existing directory from ``project_path`` (absolute)
-    2. Nested git worktree one level down (Unity ``source/``, Cuttle ``src/``)
+    2. Nested git worktree one level down (``nested_git_roots``)
     3. ``fallback`` (registered default project), then process cwd
 
     Never replace a valid project directory with process cwd. This keeps the CLI in the project selected by the user.

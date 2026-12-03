@@ -8,6 +8,14 @@ from api import chat_preferences as cp
 from api.model_providers.types import TextResult
 
 
+def _unquote(user):
+    # The reply reaches the processor as a quoted document, never as a bare
+    # message it could answer ("You're right, I'm sorry").
+    head, tail = '<assistant_response>\n', '\n</assistant_response>'
+    assert user.startswith(head) and user.endswith(tail)
+    return user[len(head):-len(tail)]
+
+
 @pytest.fixture
 def settings(monkeypatch, tmp_path):
     from managers import settings_manager as sm
@@ -34,7 +42,8 @@ def test_success_passes_config_and_preserves_original(settings, monkeypatch, mod
     assert body['response'] == ('<cuttle_original_response>"Long answer"</cuttle_original_response>\n\nShort answer' if mode == 'append' else 'Short answer')
     assert body['postprocessing']['original_response'] == 'Long answer'
     assert seen[0][0] == 'postprocessing'
-    assert seen[0][1].user == 'Long answer'
+    assert _unquote(seen[0][1].user) == 'Long answer'
+    assert 'never reply to it' in seen[0][1].system
     assert 'Give me the TLDR' in seen[0][1].system
     assert seen[0][2]['chain'] == cp.processor_preferences()['chain']
     pp.process_result(body)
@@ -49,7 +58,7 @@ def test_success_passes_config_and_preserves_original(settings, monkeypatch, mod
 ])
 def test_short_failed_unpaired_and_long_replies_are_processed(settings, monkeypatch, extra):
     seen = []
-    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(req.user) or TextResult('Done'))
+    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(_unquote(req.user)) or TextResult('Done'))
     body = {'success': True, **extra}
     original = body['response']
     pp.process_result(body)
@@ -66,7 +75,7 @@ def test_short_failed_unpaired_and_long_replies_are_processed(settings, monkeypa
 def test_leading_thinking_stays_first_and_is_not_processed(settings, monkeypatch, mode):
     settings.set_setting('response_postprocessing', {**cp.processor_preferences(), 'mode': mode})
     seen = []
-    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(req.user) or TextResult('TLDR'))
+    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(_unquote(req.user)) or TextResult('TLDR'))
     body = {'success': True, 'response': '<think>\nThe real answer\n</think>\n\nClosing line'}
     pp.process_result(body)
     assert seen == ['Closing line']
@@ -106,7 +115,7 @@ def test_interactive_cards_ride_through_after_processed_prose(settings, monkeypa
     confirm = '<cuttle_confirm action="git.push" />'
     seen = []
     def generate(task, request, **kw):
-        seen.append(request.user)
+        seen.append(_unquote(request.user))
         return TextResult('TLDR')
     monkeypatch.setattr(bg, 'generate', generate)
     body = {'success': True, 'response': 'Long answer\n\n' + form + '\n\nMore detail\n' + confirm}
@@ -127,7 +136,7 @@ def test_tags_quoted_in_markdown_code_stay_in_the_prose(settings, monkeypatch):
     prose = ('Rule 2: emit one Q&A `<cuttle_action_form>` with `"resume": true`.\n\n'
              '```xml\n<cuttle_confirm action="git.push">\n```\n\nRule 9 says more.')
     seen = []
-    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(req.user) or TextResult('TLDR'))
+    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(_unquote(req.user)) or TextResult('TLDR'))
     body = {'success': True, 'response': prose + '\n\n' + form}
     pp.process_result(body)
     assert seen == [prose]
@@ -238,7 +247,7 @@ def test_stop_during_processing_cannot_save_or_notify(settings, monkeypatch, str
 def test_length_trigger_gates_the_pass(settings, monkeypatch, trigger, text, runs):
     settings.set_setting('response_postprocessing', {**cp.processor_preferences(), 'trigger': trigger})
     seen = []
-    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(req.user) or TextResult('TLDR'))
+    monkeypatch.setattr(bg, 'generate', lambda t, req, **kw: seen.append(_unquote(req.user)) or TextResult('TLDR'))
     body = {'success': True, 'response': text}
     pp.process_result(body)
     assert bool(seen) is runs

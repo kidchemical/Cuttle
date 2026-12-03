@@ -168,7 +168,8 @@ Never send these instructions to its child chats.
 
 **Event wakes.** A playbook's supervisor settings carry `checkpoints` (Apps →
 Orchestrator → Supervisor: Tasks milestones, test runs, repeated failures,
-watched paths, each with its own response — wake, stop the chat, or a reviewer
+watched paths, a background job finishing while the chat idles, job output going
+quiet, GPU jobs overlapping, each with its own response — wake, stop the chat, or a reviewer
 profile). They ride the supervise command, the ☰ **Supervise this chat…**
 dialog on an orchestrating chat starts from the playbook's supervisor defaults
 (checkpoints included), and a playbook edit carries changed checkpoints into

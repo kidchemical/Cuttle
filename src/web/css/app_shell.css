@@ -928,21 +928,22 @@ body.is-reordering-spaces iframe {
     cursor: grabbing;
 }
 
-/* Space tab right-click menu + submenus. */
+/* Space tab right-click menu + submenus. Same surface, type and item
+   metrics as the chat hamburger menu; colors only from --popup-*. */
 .shell-space-ctx {
     position: fixed;
     z-index: 1000002;
-    min-width: 178px;
+    min-width: 188px;
     max-width: 240px;
     padding: 4px;
     margin: 0;
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    border: 1px solid var(--popup-border);
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.97);
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
-    color: #e2e8f0;
+    background: var(--popup-bg);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    color: var(--popup-text);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.3;
     user-select: none;
     -webkit-user-select: none;
@@ -955,12 +956,13 @@ body.is-reordering-spaces iframe {
     width: 100%;
     box-sizing: border-box;
     margin: 0;
-    padding: 7px 10px;
+    padding: 8px 10px;
     border: none;
     border-radius: 7px;
     background: transparent;
     color: inherit;
     font: inherit;
+    font-weight: 500;
     text-align: left;
     cursor: pointer;
 }
@@ -969,7 +971,7 @@ body.is-reordering-spaces iframe {
 .shell-space-ctx-item:focus-visible,
 .shell-space-ctx-item.is-open {
     outline: none;
-    background: rgba(96, 165, 250, 0.22);
+    background: var(--popup-hover);
 }
 
 .shell-space-ctx-item.has-sub::after {
@@ -982,7 +984,7 @@ body.is-reordering-spaces iframe {
 .shell-space-ctx-sep {
     height: 1px;
     margin: 4px 6px;
-    background: rgba(148, 163, 184, 0.25);
+    background: var(--popup-border);
 }
 
 .shell-ctx-label {
@@ -1026,12 +1028,12 @@ body.is-reordering-spaces iframe {
 }
 
 .shell-ctx-swatch:hover {
-    border-color: rgba(255, 255, 255, 0.5);
+    border-color: color-mix(in srgb, var(--popup-text) 50%, transparent);
 }
 
 .shell-ctx-swatch.is-selected {
-    border-color: #fff;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
+    border-color: var(--popup-text);
+    box-shadow: 0 0 0 1px var(--popup-bg);
 }
 
 /* Group editor bubble (name + palette + Ungroup / Delete group). */
@@ -1040,13 +1042,13 @@ body.is-reordering-spaces iframe {
     z-index: 1000002;
     width: 228px;
     padding: 10px;
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    border: 1px solid var(--popup-border);
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.97);
-    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
-    color: #e2e8f0;
+    background: var(--popup-bg);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    color: var(--popup-text);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 13px;
     user-select: none;
     -webkit-user-select: none;
 }
@@ -1054,12 +1056,12 @@ body.is-reordering-spaces iframe {
 .shell-group-name {
     width: 100%;
     box-sizing: border-box;
-    height: 26px;
+    height: 30px;
     padding: 0 8px;
     margin: 0 0 4px;
-    border: 1px solid rgba(88, 166, 255, 0.6);
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--popup-accent);
+    border-radius: 8px;
+    background: var(--popup-field);
     color: inherit;
     font: inherit;
     outline: none;
@@ -1091,10 +1093,10 @@ body.is-reordering-spaces iframe {
 
 .shell-group-btn {
     flex: 1;
-    height: 26px;
-    padding: 0 8px;
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    border-radius: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--popup-border);
+    border-radius: 999px;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -1103,21 +1105,21 @@ body.is-reordering-spaces iframe {
 }
 
 .shell-group-btn:hover {
-    background: rgba(96, 165, 250, 0.22);
+    background: var(--popup-hover);
 }
 
 .shell-group-btn-danger {
-    color: #f28b82;
-    border-color: rgba(242, 139, 130, 0.45);
+    color: var(--popup-danger);
+    border-color: color-mix(in srgb, var(--popup-danger) 45%, transparent);
 }
 
 .shell-group-btn-danger:hover {
-    background: rgba(242, 139, 130, 0.16);
+    background: color-mix(in srgb, var(--popup-danger) 14%, transparent);
 }
 
 .shell-group-btn-danger.is-armed {
-    background: rgba(242, 139, 130, 0.24);
-    border-color: #f28b82;
+    background: color-mix(in srgb, var(--popup-danger) 22%, transparent);
+    border-color: var(--popup-danger);
 }
 
 /* Space-tab activity: same five states as chat history dots. */

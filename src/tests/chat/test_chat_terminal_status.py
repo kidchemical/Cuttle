@@ -32,7 +32,7 @@ const ctx = {
   CuttleChatActivity: activity,
   generation: {loading: false},
   session: (() => { const s = require(process.argv[3]).create(); s.adopt('842'); return s; })(),
-  stopState: {}, runningSessionIds: new Set(),
+  stopState: {}, runningSessionIds: new Set(), maintenanceSessionId: null,
   document: {getElementById: id => id === 'typing-indicator-remote' && remote ? {} : null},
   sessionIdsEqual: (a, b) => a === b,
   lastVisibleChatMessageEl: () => last,
@@ -48,6 +48,7 @@ const ctx = {
   updateRemoteWaitingStatus: () => {}, subagentLaunchers: {syncLive: () => {}},
   stampLiveBubbleTurnRow: () => {},
   syncComposerStopWithWatch: () => {},
+  timelineNotices: () => ({setLive: () => {}}),
   scheduleFollowupDrain: () => {},
 };
 vm.createContext(ctx);

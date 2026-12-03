@@ -186,6 +186,7 @@ def _unit_watches() -> Dict[str, List[Dict[str, Any]]]:
             "job_id": rec.get("id"), "kind": "unit",
             "label": _unit_label(rec, unit, pid),
             "unit": unit, "pid": pid,
+            "also_pids": [int(pair[0]) for pair in rec.get("also_pids") or () if pair],
             "sub_state": live["sub_state"],
             "subagents": bool(live.get("subagents")),
             "scheduled": live["scheduled"], "starts_at": live["starts_at"],
@@ -437,6 +438,8 @@ def background_session_ids() -> Set[str]:
     """Chats that own live waits, watch jobs, processes or sub-agents right now.
 
     Unit (detached-job) watches arrive through ``_working`` as watches.
+    Host maintenance (auto-compact) is deliberately omitted: it holds the busy
+    slot and shows an inline notice, but must not steal the unread (green) dot.
     """
     try:
         owned = {chat for chat, e in index().items() if _working(e)}

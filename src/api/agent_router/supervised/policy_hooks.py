@@ -13,6 +13,13 @@ from api.agent_router.types import (
 )
 
 
+
+def _router_escalation() -> ExecutionTarget:
+    """The user's configured router escalation target."""
+    from api.agent_router.config import load_router_config
+
+    return load_router_config().escalation_target
+
 def make_supervised_decision(
     *,
     reason: str,
@@ -39,7 +46,7 @@ def make_supervised_decision(
         target=tgt,
         confidence=confidence,
         reason=reason,
-        escalation_target=ExecutionTarget(agent="cursor", model="grok-4.6"),
+        escalation_target=_router_escalation(),
         source=source,
         strategy=RoutingStrategy.SUPERVISED.value,
         supervised_profile=str(prof.get("id") or profile_id),
@@ -54,13 +61,13 @@ def supervised_frontier_fallback_candidate(
     If configured, return a supervised decision as frontier fallback.
 
     Default settings keep this **disabled**. Never silently selects paid API
-    economic sources — diet-frontier uses ChatGPT allocation + Cursor Auto promo.
+    economic sources (``openai_api`` / ``paid_requires_approval``) without approval.
     """
     settings = load_supervised_settings()
     if not settings.get("supervised_as_frontier_fallback"):
         return None, "supervised frontier fallback disabled"
     if settings.get("require_paid_approval", True):
-        # Still allow diet-frontier (non-API) without paid approval.
+        # Subscription-billed agent CLIs run without paid approval; API billing does not.
         from api.agent_router.supervised.profiles import get_profile, profile_objects
 
         coord, worker, _ = profile_objects(get_profile())

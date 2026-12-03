@@ -534,7 +534,7 @@ def _respond(op, db, actor, row, snap, violations, *, entries=None, checkpoint=N
     return 'wake' in entries
 
 
-def fire_checkpoint(op, cid, lines, *, db=None, request=None, trigger=''):
+def fire_checkpoint(op, cid, lines, *, db=None, request=None, trigger='', system=None):
     """A checkpoint fired on ``op``'s target: record it, run its non-wake
     responses (stop / action / reviewer profile) and wake the supervisor once
     per pending checkpoint kind. Returns whether a check-in was queued."""
@@ -549,7 +549,7 @@ def fire_checkpoint(op, cid, lines, *, db=None, request=None, trigger=''):
         return False
     if any(o['payload'].get('checkpoint') == cid for o in _active_checkins(actor, op['id'])):
         return False  # one undelivered wake per checkpoint kind; it reads fresh state when it runs
-    store.create('checkin', actor, actor, {'text': checkin_text(cfg, snap, [], checkpoint=(cid, lines)),
+    store.create('checkin', actor, actor, {'text': checkin_text(cfg, snap, [], checkpoint=(cid, lines), system=system),
                                            'schedule_id': op['id'], 'checkpoint': cid})
     return True
 
@@ -610,9 +610,16 @@ def _check_in(op, db, actor, sid, request):
         moved = []
     children = _children_progress(db, sid)
     signature = _signature(snap, violations, children)
-    # System care (setting ``system``): leftover processes and machine memory, measured here.
+    # System care (setting ``system``): leftover processes and the machine, measured here,
+    # with the machine checkpoints (job finished / output quiet / GPU overlap) it measures.
     from api.chat_ops import system_care
-    care = system_care.read(cfg, sid, snap['state'], op.get('result') or {}, children=[c[0] for c in children])
+    care = system_care.read(cfg, sid, snap['state'], op.get('result') or {}, children=[c[0] for c in children],
+                            checkout=snap.get('execution_path') or '')
+    for cid, lines in care.get('hits') or ():
+        try:
+            fire_checkpoint(op, cid, lines, db=db, request=request, trigger='host check', system=care)
+        except Exception as exc:
+            store.record_check(op['id'], 'error', {'entry': cid, 'error': str(exc)[:300]})
     nxt = time.time() + cfg['every']
     seen = {'state': snap['state'], 'branch': snap['branch'], 'violations': violations,
             'tasks': [{'title': t['title'], 'done': t['done'], 'total': t['total']} for t in snap['tasks']]}
@@ -853,13 +860,21 @@ _unit_poll_thread = None
 
 def _poll_units():
     from api.job_watch import poll_unit_watches
+    ended = []
     try:
         for done in poll_unit_watches():
             if done.get('resolved'):
+                ended.append(done.get('chat_session_id'))
                 print(f"[CHAT OPS] unit watch {done.get('id')} resolved ({done.get('state')}) "
                       f"-> resume queued on chat {done.get('chat_session_id')}", flush=True)
     except Exception as exc:
         print(f'[CHAT OPS] unit watch poll failed: {type(exc).__name__}: {exc}', flush=True)
+    if ended:
+        try:
+            from api.chat_ops import triggers
+            triggers.on_jobs_finished(ended)
+        except Exception as exc:
+            print(f'[CHAT OPS] job-finished wake failed: {type(exc).__name__}: {exc}', flush=True)
     # Flask only (process attribution needs Flask as the host): detached work a
     # turn left with nothing watching it gets a pid watch here.
     try:

@@ -4,11 +4,12 @@ from flask import Flask
 
 from api.dashboards import catalog, local_ai, service
 from api.dashboards.routes import dashboards_bp
+from tests.dashboards.local_ai_fixtures import BUILDS, write_personal_builds
 
 
 def test_local_ai_catalog_payloads_have_ranked_rows_filters_and_rank_axis():
     for dash_id in local_ai.dashboard_ids():
-        payload = local_ai.dashboard(dash_id)
+        payload = local_ai.dashboard(dash_id, BUILDS if dash_id == "local-ai-builds" else None)
         assert payload["success"] is True
         assert payload["catalog_schema_version"] == 1
         assert "overall_rank" in payload["axes"]
@@ -18,8 +19,17 @@ def test_local_ai_catalog_payloads_have_ranked_rows_filters_and_rank_axis():
         assert all("sources" in row or "listing" in row for row in payload["rows"])
 
 
+def test_builds_ship_no_rows_and_read_the_personal_overlay(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUTTLE_HOME", str(tmp_path))
+    assert local_ai.dashboard("local-ai-builds")["rows"] == []  # a shopping snapshot is not shipped data
+    assert "local-ai-builds" not in {c["id"] for c in service.hub()["dashboards"]}
+    write_personal_builds()
+    assert len(service.local_ai_dashboard("local-ai-builds")["rows"]) == len(BUILDS)
+    assert "local-ai-builds" in {c["id"] for c in service.hub()["dashboards"]}
+
+
 def test_local_ai_builds_expose_purchase_listing_and_every_advertised_part_link():
-    payload = local_ai.dashboard("local-ai-builds")
+    payload = local_ai.dashboard("local-ai-builds", BUILDS)
     assert len(payload["rows"]) >= 5
     for build in payload["rows"]:
         assert build["listing"]["url"].startswith("https://")

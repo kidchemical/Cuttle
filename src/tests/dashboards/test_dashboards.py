@@ -222,8 +222,8 @@ def test_guest_sees_only_public_dashboards(tmp_path: Path, monkeypatch, owner_se
 
     hub = client.get("/api/dashboards").get_json()
     assert [d["id"] for d in hub["dashboards"]] == [
-        "model-benchmarks", "local-models", "local-ai-hardware", "local-ai-builds",
-    ]
+        "model-benchmarks", "local-models", "local-ai-hardware",
+    ]  # local-ai-builds shows only with install-local rows
     body = client.get("/api/dashboards/model-benchmarks?refresh=1").get_json()
     assert body["rows"][0]["model"] == "gpt-6-astra"
     assert forced == [False]  # guests cannot force a refetch

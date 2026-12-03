@@ -93,6 +93,8 @@ class ChildSpec:
     task: str = ""
     # Execution node the child runs on ("" = this host; api.exec_nodes).
     node: str = ""
+    # Registered project selector; empty inherits the parent.
+    project: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {

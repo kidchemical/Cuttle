@@ -232,6 +232,33 @@ def test_detached_spawn_reads_as_waiting_while_its_cli_lives(chats, monkeypatch)
     assert service.status(_ch(target), _ch(sup), db=db, request=FakeHost())["state"] == "idle_with_work"
 
 
+def test_status_reports_handoff_and_dead_watcher(chats, monkeypatch, tmp_path):
+    from api.agent_harness import background_handoff as bh
+    import psutil
+
+    db, owner, sup, target, _foreign = chats
+    _tasks(db, owner, target, done=False)
+    path = tmp_path / "handoff.json"
+    path.write_text(json.dumps({"id": "handoff", "chat_session_id": target,
+                                "tasks": [{"label": "render", "notified": False}]}), encoding="utf-8")
+    monkeypatch.setattr(bh, "records_dir", lambda: tmp_path)
+    class Watcher:
+        info = {"cmdline": ["python", "-m", "api.agent_harness.background_handoff", "watch", str(path)],
+                "status": "sleeping"}
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: [Watcher()])
+    out = service.status(_ch(target), _ch(sup), db=db, request=FakeHost())
+    assert out["state"] == "waiting_background"
+    assert out["live"]["background_wait"][0]["kind"] == "background_handoff"
+    assert "when work ends or its watch times out" in out["wake"]
+    assert service.status(_ch(sup), _ch(sup), db=db, request=FakeHost())["state"] == "idle"
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: [])
+    out = service.status(_ch(target), _ch(sup), db=db, request=FakeHost())
+    assert out["state"] == "idle_with_work"
+    assert "no live watcher" in out["wake"]
+    path.write_text(json.dumps({"chat_session_id": target, "tasks": [{"notified": True}]}), encoding="utf-8")
+    assert "background_handoffs" not in service.status(_ch(target), _ch(sup), db=db, request=FakeHost())["live"]
+
+
 # --- outbox delivery ----------------------------------------------------------
 
 
@@ -1388,3 +1415,34 @@ def test_timeline_route_requires_session_owner(client, chats, monkeypatch):
     assert client.get(f'/api/chat-ops/sessions/{sup}/timeline').status_code == 200
     assert client.get(f'/api/chat-ops/sessions/{foreign}/timeline').status_code == 404
     assert client.get('/api/chat-ops/sessions/99999999/timeline').status_code == 404
+
+
+@pytest.mark.parametrize('flags, expected', [
+    (['--tasks', 'a,b'], ['a', 'b']),
+    (['--tasks', ''], []),
+    (['--tasks', 'a', '--all-tasks'], None),
+    (['--all-tasks'], None),
+])
+def test_supervise_cli_json_and_tasks(chats, monkeypatch, capsys, flags, expected):
+    from api.chat_cli.cli import build_parser
+    db, _owner, sup, target, _foreign = chats
+    monkeypatch.setattr('api.chat_cli.cli._open_db', lambda _p: db)
+    args = build_parser().parse_args(['supervise', _ch(target), '--as', _ch(sup),
+                                      '--instructions', 'watch', '--json', *flags])
+    assert args.func(args) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)['operation']['payload'].get('task_ids') == expected
+    assert 'Note: --instructions' in output.err
+
+
+def test_edit_operation_cli_json_focus_notice(chats, monkeypatch, capsys):
+    from api.chat_cli.cli import build_parser
+    db, _owner, sup, target, _foreign = chats
+    op = service.supervise(_ch(target), _ch(sup), db=db)['operation']
+    monkeypatch.setattr('api.chat_cli.cli._open_db', lambda _p: db)
+    args = build_parser().parse_args(['edit-operation', op['id'], '--as', _ch(sup),
+                                      '--instructions', 'watch', '--json'])
+    assert args.func(args) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)['ok']
+    assert 'Note: --instructions' in output.err

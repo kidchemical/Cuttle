@@ -434,8 +434,9 @@ function renderDevices() {
         }).join(' ');
         const caps = w.capabilities || {};
         const load = w.load || {};
-        const capBits = ['filesystem', 'blender', 'ffmpeg', 'python', 'cuttle_self_update']
+        const capBits = ['filesystem', 'ffmpeg', 'python', 'cuttle_self_update']
             .filter(function (k) { return caps[k]; })
+            .concat(Array.isArray(caps.mesh_packs) ? caps.mesh_packs : [])
             .join(', ') || '—';
         const cpu = load.cpu_pct != null ? Math.round(load.cpu_pct) + '%' : '—';
         const gpu = load.gpu_pct != null ? Math.round(load.gpu_pct) + '%' : '—';
@@ -705,7 +706,7 @@ function renderMeshJobs() {
         const worker = String(j.claimed_by || j.target_worker_id || '').trim() || '—';
         const params = j.params || {};
         let detail = '';
-        if (j.type === 'blender_render') {
+        if (params.frame_start != null) { // frame-range jobs (e.g. a mesh pack's render)
             const fs = params.frame_start;
             const fe = params.frame_end;
             detail = (fs != null && fe != null) ? ('frames ' + fs + '–' + fe) : '';

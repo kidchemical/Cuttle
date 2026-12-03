@@ -82,61 +82,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_plan = sub.add_parser("plan", help="Classify a message for mesh intent (no enqueue)")
     p_plan.add_argument("--message", default="")
 
-    p_blend = sub.add_parser("blender-shard", help="Shard blender_render across workers")
-    p_blend.add_argument("--blend-file", default="")
-    p_blend.add_argument("--output-dir", default="")
-    p_blend.add_argument("--frame-start", type=int, default=0)
-    p_blend.add_argument("--frame-end", type=int, default=0)
-    p_blend.add_argument("--engine", default="")
-    p_blend.add_argument("--blender-bin", default="")
-    p_blend.add_argument("--submitted-by", default="platform")
-    p_blend.add_argument("--max-shards", type=int, default=8)
-    p_blend.add_argument("--dry-run", action="store_true")
-    p_blend.add_argument("--prefer-local", action="store_true", help="Prefer host over remote for shards")
-    p_blend.add_argument(
-        "--distribution",
-        default="work_steal",
-        help="work_steal (default, chunk queue) or pinned (equal ranges)",
-    )
-    p_blend.add_argument(
-        "--chunk-size",
-        type=int,
-        default=0,
-        help="Frames per stealable chunk (0=auto)",
-    )
-    p_blend.add_argument("--batch-id", default="", help="Optional batch id for grouping")
+    # Enabled mesh packs add their own verbs (api.device_workers.packs).
+    from api.device_workers import packs
 
-    p_batch = sub.add_parser("batch-status", help="Summarize a blender shard batch")
-    p_batch.add_argument("--batch-id", default="")
-
-    p_gap = sub.add_parser(
-        "gap-fill",
-        help="Enqueue stealable jobs for missing durable frames in a batch",
-    )
-    p_gap.add_argument("--batch-id", default="")
-    p_gap.add_argument("--chunk-size", type=int, default=1)
-    p_gap.add_argument("--submitted-by", default="gap-fill")
-    p_gap.add_argument("--dry-run", action="store_true")
-
-    p_bwatch = sub.add_parser(
-        "batch-watch",
-        help="Write job_watch status with overall + per-worker bars for a batch",
-    )
-    p_bwatch.add_argument("--batch-id", default="")
-    p_bwatch.add_argument(
-        "--id",
-        dest="watch_id",
-        default="",
-        help="job_watch id (default: batch-id)",
-    )
-    p_bwatch.add_argument("--label-prefix", default="Mesh bake")
-    p_bwatch.add_argument(
-        "--loop",
-        action="store_true",
-        help="Poll until batch done/failed (or --max-hours)",
-    )
-    p_bwatch.add_argument("--interval", type=float, default=60)
-    p_bwatch.add_argument("--max-hours", type=float, default=12)
+    pack_verbs: Dict[str, Any] = {}
+    for pack in packs.enabled():
+        if hasattr(pack, "add_cli"):
+            pack_verbs.update(pack.add_cli(sub))
 
     p_su = sub.add_parser(
         "self-update",
@@ -190,16 +142,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         params = _parse_json_maybe(str(params_raw))
         if not isinstance(params, dict):
             params = {}
-        # Flatten common file_copy / blender / shell fields from env
+        # Flatten common file_copy / shell fields (and enabled packs' own) from env
+        pack_fields = tuple(f for pack in packs.enabled() for f in getattr(pack, "SUBMIT_FIELDS", ()))
         for k in (
             "source",
             "dest",
-            "blend_file",
             "output_dir",
-            "frame_start",
-            "frame_end",
-            "engine",
-            "blender_bin",
+            *pack_fields,
             "echo",
             "recipe",
             "repo",
@@ -218,8 +167,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         reqs = _parse_json_maybe(str(req_raw))
         if not isinstance(reqs, dict):
             reqs = {}
-        if job_type == "blender_render" and "blender" not in reqs:
-            reqs["blender"] = True
+        for pack in packs.enabled():
+            for cap in (getattr(pack, "SUBMIT_REQUIREMENTS", {}) or {}).get(job_type, ()):
+                reqs.setdefault(cap, True)
         if job_type == "cuttle_self_update" and "cuttle_self_update" not in reqs:
             reqs["cuttle_self_update"] = True
         target = str(args.target or env("target") or env("target_worker_id") or "") or None
@@ -274,101 +224,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             workers=listing.get("workers") or [],
             self_worker_id=str(listing.get("self_worker_id") or ""),
         )
-    elif args.cmd == "blender-shard":
-        try:
-            fs = int(args.frame_start or env("frame_start") or 1)
-            fe = int(args.frame_end or env("frame_end") or fs)
-        except (TypeError, ValueError):
-            print(json.dumps({"success": False, "error": "bad frame range"}), flush=True)
+    elif args.cmd in pack_verbs:
+        result = pack_verbs[args.cmd](args, env)
+        if result is None:
             return 1
-        result = plat.submit_blender_shards(
-            blend_file=str(args.blend_file or env("blend_file") or "").strip(),
-            output_dir=str(args.output_dir or env("output_dir") or "").strip(),
-            frame_start=fs,
-            frame_end=fe,
-            engine=str(args.engine or env("engine") or "").strip(),
-            blender_bin=str(args.blender_bin or env("blender_bin") or "").strip(),
-            submitted_by=str(args.submitted_by or env("submitted_by") or "platform"),
-            max_shards=int(args.max_shards or env("max_shards") or 8),
-            dry_run=bool(args.dry_run or env("dry_run")),
-            prefer_remote=not bool(args.prefer_local or env("prefer_local")),
-            distribution=str(
-                args.distribution or env("distribution") or "work_steal"
-            ).strip()
-            or "work_steal",
-            chunk_size=int(args.chunk_size or env("chunk_size") or 0),
-            batch_id=str(args.batch_id or env("batch_id") or "").strip(),
-        )
-    elif args.cmd == "batch-status":
-        bid = str(args.batch_id or env("batch_id") or "").strip()
-        if not bid:
-            print(json.dumps({"success": False, "error": "batch_id required"}), flush=True)
-            return 1
-        result = plat.batch_status(bid)
-    elif args.cmd == "gap-fill":
-        bid = str(args.batch_id or env("batch_id") or "").strip()
-        if not bid:
-            print(json.dumps({"success": False, "error": "batch_id required"}), flush=True)
-            return 1
-        result = plat.gap_fill_batch(
-            bid,
-            chunk_size=int(args.chunk_size or env("chunk_size") or 1),
-            submitted_by=str(args.submitted_by or env("submitted_by") or "gap-fill"),
-            dry_run=bool(args.dry_run or env("dry_run")),
-        )
-    elif args.cmd == "batch-watch":
-        bid = str(args.batch_id or env("batch_id") or "").strip()
-        if not bid:
-            print(json.dumps({"success": False, "error": "batch_id required"}), flush=True)
-            return 1
-        watch_id = str(args.watch_id or env("watch_id") or env("id") or bid).strip()
-        label_prefix = str(
-            args.label_prefix or env("label_prefix") or "Mesh bake"
-        ).strip() or "Mesh bake"
-        do_loop = bool(args.loop or env("loop"))
-        try:
-            interval = float(args.interval or env("interval") or 60)
-        except (TypeError, ValueError):
-            interval = 60.0
-        try:
-            max_hours = float(args.max_hours or env("max_hours") or 12)
-        except (TypeError, ValueError):
-            max_hours = 12.0
-        if not do_loop:
-            result = plat.write_batch_watch(
-                bid, watch_id=watch_id, label_prefix=label_prefix
-            )
-        else:
-            import time
-
-            deadline = time.time() + max(60.0, max_hours * 3600.0)
-            result = plat.write_batch_watch(
-                bid, watch_id=watch_id, label_prefix=label_prefix
-            )
-            while (
-                result.get("success")
-                and str(result.get("state") or "") == "running"
-                and time.time() < deadline
-            ):
-                time.sleep(max(5.0, interval))
-                result = plat.write_batch_watch(
-                    bid, watch_id=watch_id, label_prefix=label_prefix
-                )
-            if (
-                result.get("success")
-                and str(result.get("state") or "") == "running"
-                and time.time() >= deadline
-            ):
-                from api.job_watch import write_status
-
-                write_status(
-                    watch_id,
-                    state="failed",
-                    percent=result.get("percent"),
-                    label=(str(result.get("label") or "") + " — watch timed out")[:200],
-                    bars=result.get("bars"),
-                )
-                result = {**result, "state": "failed", "error": "watch_timeout"}
     elif args.cmd == "self-update":
         target = str(args.target or env("target") or env("target_worker_id") or "").strip()
         if not target:
@@ -395,6 +254,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             str(args.run_id or env("run_id") or "").strip(),
             spec_sha256=str(args.spec_sha256 or env("spec_sha256") or ""),
             target=str(args.target or env("target") or ""),
+            from_card=os.environ.get("CUTTLE_ACTION") == "workers.run",
         )
     elif args.cmd == "run-decide":
         from api.device_workers import runs
@@ -407,6 +267,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         run_id = str(args.run_id or env("run_id") or "").strip()
         status = read_status(run_id) if run_id else None
         result = {"success": status is not None, "status": status, **({} if status else {"error": "no such run"})}
+        if status is not None:
+            from api.device_workers.runs import watch_card
+
+            result["card"] = watch_card(run_id)
     elif args.cmd == "drain-check":
         from api.device_workers.store import get_store
 

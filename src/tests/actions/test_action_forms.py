@@ -1528,7 +1528,8 @@ def test_a_json_action_result_toasts_a_sentence_and_resumes_with_a_code_block(tm
     head, summary, rest = res["answer_text"].split("\n", 2)
     assert head == "[action-result] Run on lap only" and summary == "Queued 2 job(s) on lap"
     assert rest.startswith("```json\n") and rest.endswith("\n```")
-    assert json.loads(rest[8:-4])["card"].startswith("<cuttle_action_form>")  # the agent still gets the card
+    assert json.loads(rest[8:-4]) == {"success": True, "run_id": "r1"}  # one short line; no escaped card
+    assert "\n" not in rest[8:-4]  # the agent posts the card from run-status (CH-002819 phone screenshot)
     # JSON without a sentence of its own falls back to the label, never the raw dump.
     monkeypatch.setattr("api.action_forms._run_one", lambda *a, **k: {"success": True, "response": '{"ok": 1}'})
     res = execute_action_form_submission(form_token=encode_form_fallback(spec), selection={"option": "go"})

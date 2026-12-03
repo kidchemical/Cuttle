@@ -121,7 +121,7 @@ def interactive_priority() -> str:
 
 
 def allowed_path_prefixes() -> List[str]:
-    """Absolute path prefixes (or UNC) workers may read/write for file_copy / blender."""
+    """Absolute path prefixes (or UNC) workers may read/write for file_copy and file-based job types."""
     block = _settings_block()
     raw = block.get("allowed_path_prefixes")
     prefixes: List[str] = []

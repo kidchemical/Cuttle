@@ -456,6 +456,73 @@
      *   string->string, no DOM).
      * DOM/fetch/timers/action execution/widget writes stay outside.
      */
+    function machineEtaText(sec) {
+        if (sec == null || !isFinite(Number(sec))) return '';
+        const s = Math.max(0, Math.round(Number(sec)));
+        if (s < 60) return '<1 min';
+        if (s < 3600) return `~${Math.round(s / 60)} min`;
+        return `~${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+    }
+
+    function machineMeterHtml(label, used, total) {
+        const known = total > 0 && used != null;
+        const pct = known ? Math.max(0, Math.min(100, Math.round(100 * Number(used) / Number(total)))) : 0;
+        const value = known ? `${Math.round(Number(used) / 1024)}/${Math.round(Number(total) / 1024)} GB` : '—';
+        return `<div class="cuttle-machine-meter"><span>${label}</span>` +
+            `<i>${known ? `<u style="width:${pct}%"></u>` : ''}</i><em>${value}</em></div>`;
+    }
+
+    /**
+     * Placement tiles (spec.machines from api.device_workers.runs.plan): one
+     * compact tile per online machine, stretched to fill the card; clicking a
+     * tile picks its option. Offline machines are one muted line, not tiles.
+     */
+    function renderMachineTilesHtml(machines, esc, disabled, selectedIds) {
+        const sel = selectedIds || [];
+        const online = machines.filter((m) => m.state !== 'offline');
+        const offline = machines.filter((m) => m.state === 'offline');
+        const tiles = online.map((m) => {
+            const state = esc(m.state || 'busy');
+            const option = String(m.option || '');
+            const inner =
+                `<span class="cuttle-machine-head"><span class="cuttle-machine-name">` +
+                `<span class="cuttle-machine-dot" aria-hidden="true"></span>${esc(m.name || '')}</span>` +
+                `<span class="cuttle-machine-eta">${esc(machineEtaText(m.eta_s))}</span></span>` +
+                `<span class="cuttle-machine-status">${esc(m.status || '')}</span>` +
+                machineMeterHtml('RAM', m.ram_used_mb, m.ram_total_mb) +
+                machineMeterHtml('VRAM', m.vram_used_mb, m.vram_total_mb);
+            if (!option) {
+                return `<div class="cuttle-machine-tile is-${state}" aria-disabled="true">${inner}</div>`;
+            }
+            const isSel = sel.indexOf(option) >= 0;
+            return `<button type="button" class="cuttle-machine-tile is-${state}${isSel ? ' is-selected' : ''}" ` +
+                `title="Run on ${esc(m.name || '')}" data-action-form-option="${esc(option)}" data-action-form-cancel="0"` +
+                `${disabled ? ' disabled' : ''}>${inner}</button>`;
+        }).join('');
+        const off = offline.length
+            ? `<div class="cuttle-machine-offline">Offline: ${offline.map((m) => esc(m.name || '')).join(', ')}</div>`
+            : '';
+        return (tiles ? `<div class="cuttle-machine-tiles">${tiles}</div>` : '') + off;
+    }
+
+    /** The exact commands a run card approves (spec.commands), always visible above the tiles. */
+    function renderCommandsHtml(commands, esc) {
+        const list = Array.isArray(commands) ? commands.filter((c) => String(c || '').trim()) : [];
+        if (!list.length) return '';
+        return `<div class="cuttle-run-commands"><span>Runs</span>` +
+            list.map((c) => `<code>${esc(c)}</code>`).join('') + `</div>`;
+    }
+
+    function renderMachineDetailsHtml(machines, description, esc) {
+        const rows = machines.filter((m) => m.detail)
+            .map((m) => `<span>${esc(m.name || '')}</span><b>${esc(m.detail)}</b>`).join('');
+        if (!rows && !description) return '';
+        return `<details class="cuttle-machine-details"><summary>Details</summary>` +
+            (rows ? `<div class="cuttle-machine-detail-rows">${rows}</div>` : '') +
+            (description ? `<div class="cuttle-action-form-desc">${esc(description)}</div>` : '') +
+            `</details>`;
+    }
+
     function renderActionFormCardHtml(parts) {
         const p = parts || {};
         const spec = p.spec;
@@ -530,8 +597,24 @@
         const fields = Array.isArray(spec && spec.fields) ? spec.fields : [];
         let body = '';
 
-        if (mode === 'choice') {
-            body = `<div class="cuttle-action-form-options" data-mode="choice">` +
+        const machines = mode === 'choice' && Array.isArray(spec && spec.machines) ? spec.machines : [];
+        if (machines.length) {
+            const tileOpts = new Set(machines.map((m) => String(m.option || '')).filter(Boolean));
+            const rest = options.filter((o) => !tileOpts.has(String(o.id || '')));
+            body = renderCommandsHtml(spec.commands, esc) +
+                renderMachineTilesHtml(machines, esc, controlsDisabled, selectedIds) +
+                `<div class="cuttle-action-form-options cuttle-machine-rest" data-mode="choice">` +
+                rest.map((o) => {
+                    const isCancel = isExplicitActionFormCancelOption(o);
+                    const isSel = selectedIds.indexOf(String(o.id || '')) >= 0;
+                    return `<button type="button" class="cuttle-button${isSel ? ' is-selected' : ''}" ` +
+                        `data-action-form-option="${esc(o.id || '')}" data-action-form-cancel="${isCancel ? '1' : '0'}"` +
+                        `${controlsDisabled ? ' disabled' : ''}>${esc(o.label || o.id || 'Option')}</button>`;
+                }).join('') + `</div>` +
+                renderMachineDetailsHtml(machines, String((spec && spec.description) || ''), esc);
+        } else if (mode === 'choice') {
+            body = renderCommandsHtml(spec && spec.commands, esc) +
+                `<div class="cuttle-action-form-options" data-mode="choice">` +
                 options.map((o) => {
                     const oid = esc(o.id || '');
                     const lab = esc(o.label || o.id || 'Option');
@@ -731,7 +814,7 @@
             summaryHtml +
             `<div class="cuttle-action-form-body">` +
             `<div class="cuttle-action-form-title">${title}</div>` +
-            (desc ? `<div class="cuttle-action-form-desc">${desc}</div>` : '') +
+            (desc && !machines.length ? `<div class="cuttle-action-form-desc">${desc}</div>` : '') +
             contentPreview +
             restartProgressHtml +
             watchHtml +
@@ -744,6 +827,7 @@
     const api = {
         renderRestartProgressHtml,
         renderActionFormCardHtml,
+        renderMachineTilesHtml,
         renderWatchBarsHtml,
         renderWatchGridHtml,
         OTHER_VALUE,

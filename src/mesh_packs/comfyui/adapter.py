@@ -45,6 +45,26 @@ _SAMPLE_EVERY = 2.0
 _PREVIEW_EVERY = 2.0
 CANCEL_CONFIRM_SEC = 30.0
 
+# Queue/attempt/timeout defaults (api.device_workers.job_policy). Approved batches
+# may wait for a GPU; a retry reattaches to the same prompt id before submitting
+# again; no event (node start, sampler step, queue move) for 30 min = hung.
+POLICY = {"queue_ttl": 12 * 3600, "max_attempts": 2, "idle_timeout": 30 * 60, "hard_timeout": 4 * 3600}
+
+def cost_basis(params: Dict[str, Any]) -> Optional[List[Any]]:
+    """What makes two graphs cost the same: each node's class and numeric knobs."""
+    from api.device_workers.metrics import VOLATILE
+
+    prompt = params.get("prompt")
+    if not isinstance(prompt, dict):
+        return None
+    out = []
+    for node_id in sorted(prompt, key=str):
+        node = prompt[node_id] if isinstance(prompt[node_id], dict) else {}
+        knobs = sorted((k, v) for k, v in (node.get("inputs") or {}).items()
+                       if isinstance(v, (int, float, bool)) and k not in VOLATILE)
+        out.append([node.get("class_type"), knobs])
+    return out
+
 
 def prompt_id_for(job_id: str) -> str:
     """ComfyUI wants a canonical UUID; mesh ids are uuid4 hex, anything else is hashed."""

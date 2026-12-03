@@ -509,10 +509,9 @@ def _project_agent_roots(project_path: Optional[str]) -> List[Path]:
     dirs: List[Path] = []
     seen = set()
     candidates = [root]
-    # Unity-style nested source/
-    nested = root / "source"
-    if nested.is_dir():
-        candidates.append(nested)
+    # A repo nested under the registered folder
+    from api.agent_harness.cwd import nested_git_roots
+    candidates.extend(nested_git_roots(root))
     # Walk up a few levels so opening …/Cuttle/src still finds …/Cuttle/.cuttle/agents
     cur = root
     for _ in range(4):

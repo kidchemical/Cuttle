@@ -271,7 +271,7 @@ def resolve_git_workdir(path: str) -> Optional[str]:
     """Primary git work tree for a project path (first of ``discover_git_workdirs``).
 
     Registered Cuttle projects often point at a folder whose ``.git`` lives in a
-    child dir (Unity-style ``source/``) or at a parent of sibling repos.
+    child dir (e.g. ``source/``) or at a parent of sibling repos.
     """
     roots = discover_git_workdirs(path)
     return roots[0] if roots else None

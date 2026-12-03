@@ -132,7 +132,7 @@ def test_second_repeat_takes_third_hop(db):
     dec, meta = evaluate_repeat(_decision(decision_id="c"), "fix the spawn bug", "r1", cfg=cfg)
     assert meta["repeat_count"] == 2
     assert dec.target == ExecutionTarget("codex", "")  # hop 3
-    assert dec.escalation_target == ExecutionTarget("cursor", "grok-4.6")  # config default
+    assert dec.escalation_target == ExecutionTarget("codex", "")  # config default
     assert dec.fallbacks is None
     assert meta["chain_exhausted"] is True
 

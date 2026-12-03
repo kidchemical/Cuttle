@@ -45,7 +45,7 @@ PYTHONPATH=src .venv/bin/python -m api.subagents spawn --parent CH-900008 --wait
 (harness id: `cursor`, `codex`, `muse`, …), `model`, `effort`, `route` (bool),
 `profile` (catalog id or inline `{name,avatar,agent}`), `avatar`, `tier`
 (orchestrator chats: a playbook tier; Cuttle runs its first agent with budget
-left — `features/orchestrator/docs/orchestrator.md`), `task` (`"<gizmo>:<item>"`).
+left — `features/orchestrator/docs/orchestrator.md`), `task` (`"<gizmo>:<item>"`), `project` (registered project id, name or path; defaults to the parent).
 
 `task` assigns the child to one item of one of your Tasks lists (`gizmos.md`).
 On spawn the item gets this child as its owner and shows in progress. When the

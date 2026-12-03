@@ -39,6 +39,29 @@ def test_leftover_is_only_a_chat_with_no_live_turn_wait_or_watch():
     assert system_care.leftover(_tree(), ["9"]) == []  # another chat's processes are not this job's
 
 
+def test_old_detached_root_is_reviewed_even_when_another_job_is_watched():
+    tree = _tree(state="watch")
+    owner = tree["owners"][0]
+    owner["watches"] = [{"pid": 9000}]
+    assert [r["pid"] for r in system_care.leftover(tree, ["2"], now=1700004000)] == [4242]
+    owner["watches"] = [{"pid": 4243}]  # child of the watched root
+    assert not system_care.leftover(tree, ["2"], now=1700004000)
+    owner["watches"] = [{"pid": 0}]  # a unit without an identifiable PID
+    assert not system_care.leftover(tree, ["2"], now=1700004000)
+    owner["watches"] = [{"pid": 9000}]
+    assert not system_care.leftover(tree, ["2"], now=1700000100)
+
+
+def test_background_wait_checks_old_unrelated_processes(monkeypatch):
+    tree = _tree(state="watch")
+    tree["owners"][0]["watches"] = [{"pid": 9000}]
+    monkeypatch.setattr(system_care, "_work_tree", lambda: tree)
+    result = system_care.read({"system": "processes"}, "2", "waiting_background", {})
+    assert result["alert"] and result["leftover"][0]["pid"] == 4242
+    tree["owners"][0]["state"] = "running"
+    assert not system_care.read({"system": "processes"}, "2", "waiting_background", {})["leftover"]
+
+
 def test_new_leftover_process_wakes_an_idle_supervisor_once(chats, monkeypatch):
     sched = _schedule(chats)
     first = _tick(chats, sched, _snap("idle"), monkeypatch)
@@ -62,7 +85,7 @@ def test_working_target_keeps_its_processes_and_off_reads_nothing(chats, monkeyp
     db, owner, sup, target, _foreign = chats
     monkeypatch.setattr(system_care, "_work_tree", lambda: pytest.fail("read with System care off"))
     monkeypatch.setattr(system_care, "_memory", lambda: pytest.fail("read with System care off"))
-    off = _schedule(chats, system="none")
+    off = _schedule(chats, system="none", checkpoints={})  # no machine wakes either
     text = _new(_tick(chats, off, _snap("idle"), monkeypatch))["payload"]["text"]
     assert "System care: off" in text and "Leftover processes" not in text
 

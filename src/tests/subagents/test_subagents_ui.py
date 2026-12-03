@@ -38,7 +38,6 @@ _VIEW_HELPERS = (
     "nestHistoryEntries",
     "nestedParentId",
     "historySessionAncestorIds",
-    "isHistorySubagentGroupExpanded",
     "visibleHistoryRoots",
     "visibleHistoryChildren",
     "historySubagentNoun",
@@ -114,15 +113,6 @@ const deep = nestHistoryEntries([
 assert.strictEqual(deep.roots.length, 1);
 assert.strictEqual(deep.childrenByParent.get('11').length, 1);
 assert.deepStrictEqual(historySessionAncestorIds(13, deep), ['11', '10']);
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, { currentSessionId: 13 }), true);
-assert.strictEqual(isHistorySubagentGroupExpanded('11', deep, { currentSessionId: 13 }), true);
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, { currentSessionId: 10 }), false);
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, {}), false);
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, { prefs: { '10': 'expanded' } }), true);
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, { searchActive: true }), true);
-// An explicit collapse beats "holds the current chat"; search still shows all.
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, { currentSessionId: 13, prefs: { '10': 'collapsed' } }), false);
-assert.strictEqual(isHistorySubagentGroupExpanded('10', deep, { currentSessionId: 13, prefs: { '10': 'collapsed' }, searchActive: true }), true);
 
 const many = nestHistoryEntries(
   Array.from({ length: 8 }, (_, i) => ({
@@ -146,8 +136,8 @@ const fanPinned = visibleHistoryChildren(fanKids, 5, fan, { currentSessionId: 20
 assert.strictEqual(fanPinned.length, 6);
 assert.strictEqual(String(fanPinned[5].sessionId), '111');
 assert.strictEqual(visibleHistoryChildren(fanKids, 20, fan, { currentSessionId: 200 }).length, 12);
-assert.strictEqual(historySubagentToggleTitle(3, false, false), 'Show 3 sub-agents');
-assert.strictEqual(historySubagentToggleTitle(1, true, false), 'Hide 1 sub-agent');
+assert.strictEqual(historySubagentToggleTitle(3, false), 'Show 3 sub-agents');
+assert.strictEqual(historySubagentToggleTitle(1, true), 'Hide 1 sub-agent');
 
 // Supervision: a chat with no sub-agent parent nests under its supervisor;
 // sub-agent links win, and a supervision cycle leaves both rows roots.
@@ -161,15 +151,14 @@ assert.deepStrictEqual(sup.roots.map((e) => e.sessionId), [30]);
 assert.strictEqual(sup.relationOf.get('31'), 'supervised');
 assert.strictEqual(sup.relationOf.get('33'), 'subagent');
 assert.deepStrictEqual(historySessionAncestorIds(32, sup), ['31', '30']);
-assert.strictEqual(isHistorySubagentGroupExpanded('30', sup, { currentSessionId: 32 }), true);
 const loop = nestHistoryEntries([
   { sessionId: 40, serverSession: { id: 40, supervisor_session_id: 41 } },
   { sessionId: 41, serverSession: { id: 41, supervisor_session_id: 40 } },
 ]);
 assert.strictEqual(loop.roots.length, 1);
 assert.strictEqual(loop.childrenByParent.get('41').length, 1);
-assert.strictEqual(historySubagentToggleTitle(2, false, false, 1), 'Show 1 sub-agent + 1 supervised chat');
-assert.strictEqual(historySubagentToggleTitle(1, true, false, 1), 'Hide 1 supervised chat');
+assert.strictEqual(historySubagentToggleTitle(2, false, 1), 'Show 1 sub-agent + 1 supervised chat');
+assert.strictEqual(historySubagentToggleTitle(1, true, 1), 'Hide 1 supervised chat');
 
 console.log('ok');
 """

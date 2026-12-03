@@ -484,7 +484,9 @@
                     : c.id === 'repeat_failures'
                         ? '<input name="cp_n_repeat_failures" type="number" min="2" max="20" value="' + esc(f.n) + '" title="times in a row">'
                         : c.id === 'watched_paths'
-                            ? '<input name="cp_regex_watched_paths" value="' + esc(f.regex || '') + '" placeholder="^(api|schema)/ or \\.sql$">' : '';
+                            ? '<input name="cp_regex_watched_paths" value="' + esc(f.regex || '') + '" placeholder="^(api|schema)/ or \\.sql$">'
+                            : c.id === 'log_stalled'
+                                ? '<input name="cp_min_log_stalled" type="number" min="5" max="240" value="' + esc(f.minutes) + '" title="minutes without progress">' : '';
                 return '<div class="chat-supervision-checkpoint"><label class="chat-supervision-task"><span>' + esc(c.label)
                     + '</span><input type="checkbox" role="switch" name="cp_on_' + c.id + '"' + (f.on ? ' checked' : '') + '></label>'
                     + '<div class="chat-supervision-checkpoint-opts">' + param + '<select name="cp_do_' + c.id
@@ -529,19 +531,20 @@
                 + '<p class="chat-supervision-meta">The host checks these on every event and reports a violation to the supervisor.</p></fieldset>'
                 + '<fieldset class="chat-supervision-tasks"><legend>Also wake the supervisor when…</legend>'
                     + M.CHECKPOINTS.map(cpRow).join('')
-                    + '<p class="chat-supervision-meta">On top of the interval and the usual stops (question, error, open'
-                    + ' Tasks, branch rules). “Stop the chat” halts it until the supervisor or you send it on.</p></fieldset>'
+                    + '<p class="chat-supervision-meta">On top of the interval. Always on: the chat ends a turn on a question'
+                    + ' card, on an error or idle with open Tasks; a branch rule breaks; no progress for 45 min. “Stop the chat”'
+                    + ' halts it until the supervisor or you send it on.</p></fieldset>'
                 + '<fieldset class="chat-supervision-tasks"><legend>System care</legend>'
                     + M.SYSTEM_CARE.map((c) => '<label class="chat-supervision-task"><span>'
                         + esc(c.label) + ' <small>' + esc(c.hint) + '</small></span><input type="checkbox" role="switch" name="sys_'
                         + c.id + '"' + (d.system[c.id] ? ' checked' : '') + '></label>').join('')
-                    + '<p class="chat-supervision-meta">The host measures; the supervisor decides what to end. It never'
-                    + ' ends a working chat’s processes or a Cuttle host.</p></fieldset>'
+                    + '<p class="chat-supervision-meta">The host measures; the supervisor decides what to end or disable. It'
+                    + ' never ends a working chat’s processes or a Cuttle host.</p></fieldset>'
                 + '<details class="chat-supervision-advanced"><summary>Advanced: Focus notes and model guidance</summary>'
                 + '<div class="chat-supervision-focus"><div class="chat-supervision-focus-head"><span>Focus (optional)</span>'
                 + '<button type="button" class="chat-supervision-focus-edit" data-sup-focus-edit aria-label="Edit Focus" title="Edit Focus">✎</button></div>'
                 + '<textarea name="instructions" rows="4" maxlength="2000" readonly aria-label="Focus"'
-                + ' placeholder="No Focus notes. Job-specific guidance only, e.g. “animation first; verify runtime IK exceptions”.">'
+                + ' placeholder="No Focus notes. Job-specific guidance only, e.g. “fix the failing tests first; leave the docs alone”.">'
                 + esc(d.instructions) + '</textarea>'
                 + '<p class="chat-supervision-meta">The supervisor already gets its job and every setting above; settings win'
                 + ' over Focus. Don’t restate branches, models, intervals or when to involve you here.</p></div>'
@@ -636,7 +639,7 @@
                     checkpoints: Object.fromEntries(M.CHECKPOINTS.map((c) => [c.id, {
                         on: fd.get('cp_on_' + c.id) != null, do: fd.get('cp_do_' + c.id) || 'wake',
                         when: fd.get('cp_when_tests'), n: fd.get('cp_n_repeat_failures'),
-                        regex: fd.get('cp_regex_watched_paths'),
+                        regex: fd.get('cp_regex_watched_paths'), minutes: fd.get('cp_min_log_stalled'),
                     }])),
                 }));
                 const errBox = form.querySelector('.chat-supervision-errors');

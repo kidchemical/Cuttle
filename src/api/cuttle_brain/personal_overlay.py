@@ -277,7 +277,10 @@ def scoped_unit_dirs(
         except (OSError, ValueError):
             return out
         if root.is_dir():
-            for config, scope in ((root / ".cuttle", "project"), (root / "source" / ".cuttle", "project-nested")):
+            from api.agent_harness.cwd import nested_git_roots
+            configs = [(root / ".cuttle", "project")] + [(repo / ".cuttle", "project-nested")
+                                                          for repo in nested_git_roots(root)]
+            for config, scope in configs:
                 out.extend(((config / "personal" / category, scope + "-personal"), (config / category, scope)))
     if include_global:
         out.extend(((personal_root(global_root) / category, "global-personal"), (global_root / category, "global")))

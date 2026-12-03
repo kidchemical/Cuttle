@@ -80,11 +80,50 @@ def test_budget_and_api_credit_row(cfg):
     fb.record_spend(0, chat_session_id="1", model="opus")  # nothing billed: not a row
     snap = fb.merge_claude_usage(_sub())
     row = snap["windows"][-1]
-    assert row["id"] == "api_credit" and row["used_percent"] == 75.0 and row["value_text"] == "$50.00 left"
-    assert "$150.00 of $200 this month (1 turns)" in snap["extras"]["api_credit"]
+    assert row["id"] == "api_credit" and row["used_percent"] == 75.0 and row["value_text"] == "$50.00 left of $200"
+    assert "$150.00 of $200 budget spent by Cuttle this month (1 turns)" in snap["extras"]["api_credit"]
     assert "primary_window" not in snap and not snap["blocked"]
     fb.record_spend(60.0, chat_session_id="2", model="opus")
     assert fb.available() == "over_budget"
+
+
+def test_budget_without_stop_only_drives_the_meter(cfg):
+    cfg["agent_billing_fallback"]["claude"]["budget_stops"] = False
+    fb.record_spend(210.0, chat_session_id="1", model="opus")
+    assert fb.available() == "" and fb.api_ready() == ""
+    row = fb.merge_claude_usage(_sub())["windows"][-1]
+    assert row["remaining_percent"] == 0.0 and row["value_text"] == "$10.00 over the $200 budget"
+
+
+def test_uncapped_spend_and_observed_credit_state(cfg, monkeypatch, tmp_path):
+    cfg["agent_billing_fallback"]["claude"].pop("monthly_budget_usd")
+    fb.record_spend(202, chat_session_id="1", model="opus")
+    row = fb.merge_claude_usage(_sub())["windows"][-1]
+    assert row["remaining_percent"] is None
+    assert row["value_text"] == "$202.00 spent by Cuttle this month"
+    assert "of $" not in fb.footer(1, 202, None, None)
+    assert fb.credit_signal()["status"] == "unknown"
+
+    cfg["agent_billing_fallback"]["claude"]["prefer"] = "api"
+    low = {"success": False, "error": "Your credit balance is too low to access the Anthropic API."}
+    out, calls = _run_adapter(monkeypatch, tmp_path, [low, _ok()])
+    assert out.success and len(calls) == 2  # API-first refusal falls back to subscription
+    state = fb.credit_signal()
+    assert state["status"] == "out_of_credit" and state["observed_at"]
+    assert "out of credit" in fb.settings_view()["credit_signal"]["status"].replace("_", " ")
+    fb.observe_api_result({"success": False, "error": "invalid api key"})
+    assert fb.credit_signal() == state
+    _run_adapter(monkeypatch, tmp_path, [_ok(0)])
+    assert fb.credit_signal()["status"] == "ok"
+
+
+def test_credit_signal_timestamp_order_and_fallback_failure(cfg, monkeypatch, tmp_path):
+    fb.observe_api_result({"success": True}, now=200)
+    fb.observe_api_result({"success": False, "error": "credit balance is too low"}, now=100)
+    assert fb.credit_signal() == {"status": "ok", "observed_at": 200}
+    low = {"success": False, "error": "credit balance is too low", "output": "", "usage": {}}
+    out, _ = _run_adapter(monkeypatch, tmp_path, [_limit(), low])
+    assert not out.success and fb.credit_signal()["status"] == "out_of_credit"
 
 
 def test_exhausted_subscription_is_not_blocked_while_the_key_covers_it(cfg):
@@ -138,7 +177,7 @@ def test_claude_meter_billing_views(cfg, monkeypatch):
     assert ids(api) == ["api_credit"]
     data = meter.resolve_data(api, False)
     assert data["plan"] == "API" and data["primary_window"] == "api_credit" and not data["blocked"]
-    assert set(data["extras"]) == {"api_credit"}
+    assert set(data["extras"]) == {"api_credit"}  # no credit warning until a run-out is seen
     assert ids({"agent": "claude", "billing": "both"})[-1] == "api_credit" and len(ids({"agent": "claude", "billing": "both"})) > 1
 
     current = {"agent": "claude", "billing": "current"}
@@ -228,3 +267,59 @@ def test_router_treats_claude_limits_as_quota():
 
     assert is_quota_failure(SESSION_LIMIT)
     assert is_quota_failure("You've hit your weekly limit · resets Nov 10, 9am")
+
+
+def test_scoped_plan_limit_is_labelled_and_not_account_wide():
+    from api.agent_usage import _claude_plan_windows, claude_window_blocks_account
+
+    wins = _claude_plan_windows({"limits": [
+        {"kind": "weekly_all", "percent": 85, "resets_at": "2026-11-30T10:00:00+00:00", "scope": None},
+        {"kind": "weekly_scoped", "percent": 100, "resets_at": "2026-11-30T10:00:00+00:00",
+         "scope": {"model": {"id": None, "display_name": "Fable"}}},
+    ]})
+    assert [w["label"] for w in wins] == ["Weekly", "Weekly Fable"]
+    assert wins[1]["scope"] == "fable" and "scope" not in wins[0]
+    assert not any(claude_window_blocks_account(w) for w in wins)
+
+
+def test_exhaustion_is_per_model_family(cfg):
+    now = 1_000_000.0
+    fb.mark_exhausted("You've hit your weekly limit", now, model="claude-fable-5-2")
+    assert fb.exhausted_until(now, model="fable")
+    assert fb.exhausted_until(now, model="claude-opus-5-5") is None
+    assert fb.exhausted_until(now) is None
+    # A context-window suffix is the same model's limits.
+    assert fb.exhausted_until(now, model="fable[1m]")
+    assert fb.model_family("claude-opus-5-5[1m]") == fb.model_family("opus[1m]") == "opus"
+
+
+def _run_model(monkeypatch, tmp_path, replies, model):
+    import scripts.utilities.claude_cli_tool as mod
+    from api.agent_harness.agents.claude.adapter import Adapter
+
+    calls = []
+
+    async def _fake(self, prompt, **kw):
+        calls.append(kw.get("extra_env"))
+        return replies[len(calls) - 1]
+
+    monkeypatch.setattr(mod.ClaudeCliTool, "execute_prompt", _fake)
+    monkeypatch.setattr("api.agent_harness.steer.steer_enabled", lambda _a: False)
+    asyncio.run(Adapter().execute("fix it", cwd=str(tmp_path), resume="sess-1", model=model,
+                                  chat_session_id="7001"))
+    return calls
+
+
+def test_fable_limit_leaves_opus_on_the_subscription(cfg, monkeypatch, tmp_path):
+    key = {"ANTHROPIC_API_KEY": "sk-ant-api03-test"}
+    assert _run_model(monkeypatch, tmp_path, [_limit(), _ok()], "claude-fable-5-2") == [None, key]
+    assert _run_model(monkeypatch, tmp_path, [_ok()], "claude-opus-5-5") == [None]
+    assert _run_model(monkeypatch, tmp_path, [_ok()], "fable") == [key]
+
+
+def test_chat_pinned_to_subscription_never_falls_back(cfg, monkeypatch, tmp_path):
+    monkeypatch.setattr("scripts.utilities.claude_cli_session_store.load_claude_billing",
+                        lambda sid: "subscription")
+    out, calls = _run_adapter(monkeypatch, tmp_path, [_limit()])
+    assert len(calls) == 1 and calls[0]["env"] is None
+    assert "subscription only" in out.output and "billing" not in out.meta

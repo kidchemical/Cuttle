@@ -7,8 +7,8 @@ and per-stage seconds. Rows are keyed three ways:
 
 * ``workload`` — what kind of job it is (:func:`workload_key`: template,
   else type + recipe);
-* ``config`` — a digest of the parameters that change its cost (for ComfyUI:
-  node classes and numeric inputs, not prompts, seeds or file names);
+* ``config`` — a digest of the parameters that change its cost (an adapter's
+  ``cost_basis``, else its scalar params minus labels and seeds);
 * ``worker_id`` — the machine.
 
 :func:`estimate` answers from the narrowest match with enough samples
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS job_metrics (
 CREATE INDEX IF NOT EXISTS idx_job_metrics_key ON job_metrics(workload, config, worker_id, finished_at DESC);
 """
 
-_VOLATILE = {"label", "template", "watch_id", "batch_id", "seed", "noise_seed", "chunk_index"}
+VOLATILE = {"label", "template", "watch_id", "batch_id", "seed", "noise_seed", "chunk_index"}
 
 
 def workload_key(job: Dict[str, Any]) -> str:
@@ -58,24 +58,16 @@ def workload_key(job: Dict[str, Any]) -> str:
     return str(params.get("template") or f"{job.get('type')}:{params.get('recipe') or ''}")
 
 
-def _comfy_config(prompt: Dict[str, Any]) -> List[Any]:
-    out = []
-    for node_id in sorted(prompt, key=str):
-        node = prompt[node_id] if isinstance(prompt[node_id], dict) else {}
-        knobs = sorted((k, v) for k, v in (node.get("inputs") or {}).items()
-                       if isinstance(v, (int, float, bool)) and k not in _VOLATILE)
-        out.append([node.get("class_type"), knobs])
-    return out
-
-
 def config_key(job: Dict[str, Any]) -> str:
     """Digest of the parameters that change a job's cost (see module doc)."""
+    from api.device_workers import adapters
+
     params = job.get("params") or {}
-    if str(job.get("type")) == "comfyui_prompt" and isinstance(params.get("prompt"), dict):
-        basis: Any = _comfy_config(params["prompt"])
-    else:
+    adapter = adapters.get(str(job.get("type") or ""))
+    basis: Any = adapter.cost_basis(params) if hasattr(adapter, "cost_basis") else None
+    if basis is None:
         basis = {k: v for k, v in params.items()
-                 if not k.startswith("_") and k not in _VOLATILE and isinstance(v, (str, int, float, bool))}
+                 if not k.startswith("_") and k not in VOLATILE and isinstance(v, (str, int, float, bool))}
     return hashlib.sha256(json.dumps(basis, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
@@ -148,7 +140,7 @@ def estimate(job: Dict[str, Any], worker_id: Optional[str] = None,
     counts the duration/RAM rows; ``vram_samples`` the rows behind the VRAM peak.
 
     With ``gpu_mb`` (each worker's largest GPU, MB) the VRAM peak comes from
-    :func:`_vram_peak` instead: services such as ComfyUI keep more resident on
+    :func:`_vram_peak` instead: long-lived services keep more resident on
     a bigger card, so a peak only carries to a GPU at least as large."""
     workload, config = workload_key(job), config_key(job)
     tiers = ([("this machine, same settings", config, worker_id)] if worker_id else []) + [

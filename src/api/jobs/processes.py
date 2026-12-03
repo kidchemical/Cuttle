@@ -157,6 +157,23 @@ def _cmdline(proc) -> str:
         return ""
 
 
+def systemd_unit(pid: int, *, proc_root: str = "/proc") -> str:
+    """The systemd service a process runs in (``win-backup.service``), or ``""``.
+
+    The last component of its cgroup path; ``systemd-run --user --unit=X``
+    puts the job and everything it starts in ``X.service``. Linux only."""
+    try:
+        text = open(f"{proc_root}/{int(pid)}/cgroup", encoding="utf-8").read()
+    except (OSError, ValueError):
+        return ""
+    for line in text.splitlines():
+        path = line.split(":", 2)[-1].rstrip("/")
+        leaf = path.rsplit("/", 1)[-1]
+        if leaf.endswith(".service") and not leaf.startswith("user@"):
+            return leaf
+    return ""
+
+
 def _record(proc, env: Dict[str, str]) -> Dict[str, Any]:
     import psutil
 
@@ -183,6 +200,7 @@ def _record(proc, env: Dict[str, str]) -> Dict[str, Any]:
         "run_id": (env.get(RUN_ENV) or "")[:64],
         "agent_id": (env.get(AGENT_ENV) or "")[:40],
         "model": (env.get(MODEL_ENV) or "")[:80],
+        "unit": systemd_unit(int(info["pid"])) if os.name != "nt" else "",
     }
 
 
@@ -272,6 +290,31 @@ def forest(*, max_age: float = SCAN_TTL_SEC) -> Dict[str, Dict[str, Any]]:
         if ppid > 1 and _is_host_script(ppid):
             hosts.add(ppid)
     return build_forest(records, host_pids=hosts)
+
+
+def chat_processes(chat: Any, *, tree: Optional[Dict[str, Dict[str, Any]]] = None,
+                   now: Optional[float] = None) -> List[Dict[str, Any]]:
+    """One chat's live processes as flat rows (``python -m api.jobs processes``).
+
+    Each row: ``pid``, ``ppid``, ``command``, ``age_sec``, ``detached`` and
+    ``create_time`` (pass it to ``end-process``), ordered parent-first.
+    """
+    entry = (forest() if tree is None else tree).get(_bare_chat(chat)) or {}
+    stamp = time.time() if now is None else now
+    rows: List[Dict[str, Any]] = []
+
+    def walk(node: Dict[str, Any], depth: int) -> None:
+        created = float(node.get("create_time") or 0)
+        rows.append({"pid": node["pid"], "ppid": node.get("ppid"), "depth": depth,
+                     "command": node.get("cmdline") or node.get("name") or "",
+                     "age_sec": round(max(0.0, stamp - created), 1) if created else None,
+                     "detached": bool(node.get("detached")), "create_time": created})
+        for child in node.get("children") or []:
+            walk(child, depth + 1)
+
+    for root in entry.get("roots") or []:
+        walk(root, 0)
+    return rows
 
 
 def end_process(pid: Any, create_time: Any, *, grace: float = 5.0) -> Dict[str, Any]:

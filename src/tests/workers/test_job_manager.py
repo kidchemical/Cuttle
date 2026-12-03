@@ -1,7 +1,8 @@
 """Job Manager on the mesh: telemetry v2, admission + reservations, memory scopes,
-the ComfyUI adapter, and runs (plan → approve → live watch → one resume).
+the ComfyUI pack's adapter, and runs (plan → approve → live watch → one resume).
 
-Design: ``docs/guides/JOB_MANAGER.md``.
+Design: ``docs/guides/JOB_MANAGER.md``. The app-specific cases run with the
+Unity, Blender and ComfyUI mesh packs on (``api.device_workers.packs``).
 """
 
 from __future__ import annotations
@@ -14,8 +15,13 @@ import sys
 
 import pytest
 
-from api.device_workers import admission, capabilities, isolation, run_watch
-from api.device_workers.adapters import comfyui
+from api.device_workers import admission, capabilities, isolation, packs, run_watch
+from mesh_packs.comfyui import adapter as comfyui
+
+
+@pytest.fixture(autouse=True)
+def app_packs(monkeypatch):
+    monkeypatch.setenv("CUTTLE_MESH_PACKS", "unity,blender,comfyui")
 
 
 @pytest.fixture()
@@ -58,12 +64,25 @@ def test_parsers_read_recorded_nvidia_smi_and_psi_output():
 
 
 def test_services_are_recognised_by_command_line():
-    assert capabilities.classify_service(["python", "/mnt/galaxy/AI/ComfyUI/main.py", "--listen"]) == "comfyui"
-    assert capabilities.classify_service(["python", "-m", "http.server"]) == ""
+    def classify(cmd, cwd=""):
+        return packs.classify_service(cmd[0].rsplit("/", 1)[-1], cmd, lambda: cwd)
+
+    assert classify(["python", "/srv/AI/ComfyUI/main.py", "--listen"]) == "comfyui"
+    assert classify(["python", "-m", "http.server"]) == ""
     # started from its own folder (start-comfyui.sh): only the working directory says so
-    assert capabilities.classify_service([".venv/bin/python", "main.py", "--port", "8188"],
-                                         "/mnt/galaxy/AI/ComfyUI") == "comfyui"
-    assert capabilities.classify_service(["python", "main.py"], "/home/me/other-app") == ""
+    assert classify([".venv/bin/python", "main.py", "--port", "8188"], "/srv/AI/ComfyUI") == "comfyui"
+    assert classify(["python", "main.py"], "/home/me/other-app") == ""
+
+
+def test_without_packs_the_mesh_knows_no_apps(monkeypatch):
+    monkeypatch.setenv("CUTTLE_MESH_PACKS", "")
+    assert packs.classify_service("python", ["python", "/srv/ComfyUI/main.py"], lambda: "") == ""
+    assert packs.classify_process("unity", "unity", ["unity", "-projectpath", "/g"]) is None
+    assert packs.interactive_burst() == {}
+    from api.device_workers import adapters, executor
+
+    assert adapters.names() == ["command"]
+    assert not executor.validate_job_submission("comfyui_prompt", {"prompt": {}})[0]
 
 
 # ── J1 admission ─────────────────────────────────────────────────────────────
@@ -923,8 +942,38 @@ def test_plan_says_nothing_fits_and_names_offline_workers(worker_db):
     planned = runs.plan(BIG, chat_session_id="CH-002819")
     desc = planned["form"]["description"]
     assert desc.startswith("Nothing can start right now. If it still cannot after 10 min")
-    assert "desk: 0/1 fit now — needs 58.6 GB RAM" in desc and "lap: offline" in desc
+    desk, lap = planned["form"]["machines"]
+    assert desk["state"] == "full" and desk["status"] == "No room now" and "needs 58.6 GB RAM" in desk["detail"]
+    assert desk["option"] == "on-desk"  # pinning it still queues there
+    assert lap == {"name": "lap", "state": "offline", "status": "Offline", "detail": lap["detail"], "option": ""}
+    assert lap["detail"].endswith("days ago")
     assert planned["form"]["options"][0]["label"].startswith("Queue it — ask me again")
+
+
+def test_plan_shows_each_machine_as_a_tile_with_load_and_its_own_estimate(worker_db, monkeypatch):
+    from api.action_forms import normalize_action_form_spec
+    from api.device_workers import metrics, runs
+
+    _register(worker_db, ram_available=20.0, vram_used=6144)
+    _register(worker_db, wid="lap", vram_total=8192, interactive=[{"name": "Unity Editor", "rss_mb": 9000}])
+    monkeypatch.setattr(metrics, "estimate", lambda job, wid=None, gpu_mb=None: _fake_estimate(wid))
+    form = runs.plan(SPEC, chat_session_id="CH-002819")["form"]
+    tiles = {m["name"]: m for m in form["machines"]}
+    assert tiles["desk"]["state"] == "free" and tiles["desk"]["option"] == "on-desk"
+    assert tiles["desk"]["ram_used_mb"] == 12 * 1024 and tiles["desk"]["vram_used_mb"] == 6144
+    assert tiles["desk"]["eta_s"] == 200  # two jobs × 100 s on that machine
+    assert tiles["lap"]["state"] == "using" and tiles["lap"]["status"] == "Unity Editor open"
+    assert "RTX 3090 7.0 of 8.0 GB free" in tiles["lap"]["detail"]
+    assert "fit now" not in form["description"]  # per-machine lines live in the tiles
+    kept = normalize_action_form_spec(form)["machines"]
+    assert [m["option"] for m in kept] == ["on-desk", "on-lap"]
+    bogus = normalize_action_form_spec({**form, "machines": [{"name": "x", "option": "rm-rf", "state": "evil"}]})
+    assert bogus["machines"] == [{**bogus["machines"][0], "option": "", "state": "busy"}]
+
+
+def _fake_estimate(wid):
+    return {"seconds": {"desk": 100, "lap": 200}.get(wid), "samples": 0, "basis": "no history",
+            "peak_ram_mb": None, "peak_vram_mb": None, "oom_reserved_ram_mb": None}
 
 
 def _submitted(store, spec, **extra):
@@ -1156,3 +1205,11 @@ def test_a_start_recipe_lets_a_worker_without_the_service_take_the_job():
     assert why == "" and res["service"] == "comfyui"
     # Other job types are untouched.
     assert admission.with_service("ping", {}, {"resources": {"ram_mb": 1}}) == {"resources": {"ram_mb": 1}}
+
+
+def test_run_status_hands_the_agent_the_runs_live_card(worker_db):
+    from api.device_workers import runs
+
+    _register(worker_db)
+    run_id, sub = _submitted(worker_db, SPEC)
+    assert runs.watch_card(run_id) == sub["card"]

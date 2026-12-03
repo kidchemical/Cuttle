@@ -576,10 +576,10 @@
                             + metricOptions().map(m => '<option value="' + esc(m) + '"' + ((g.config.metric || 'auto') === m ? ' selected' : '')
                                 + '>' + esc(metricLabel(m)) + '</option>').join('') + '</select></label>'
                         : '')
-                    + (g.config.agent === 'claude'
+                    + (M.agentHasBilling(agentOptions(), g.config.agent)
                         ? '<label class="shell-gizmo-popover-field"><span>Billing</span><select data-gizmo-field="billing">'
                             + M.BILLING_VIEWS.map(v => '<option value="' + v + '"' + (M.claudeBilling(g.config) === v ? ' selected' : '')
-                                + '>' + esc(M.BILLING_LABELS[v]) + '</option>').join('') + '</select></label>'
+                                + '>' + esc(M.billingLabel(v, data && data.billing)) + '</option>').join('') + '</select></label>'
                         : '')
                 : '';
             const armed = !!(g.config && g.config.notify_on_unblock);

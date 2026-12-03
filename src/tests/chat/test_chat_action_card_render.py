@@ -390,3 +390,51 @@ console.log(JSON.stringify({sideEffect:A.actionFormHasSideEffect(spec),
     assert '&lt;Start>' in data['html']
     assert 'data-action-form-submit="1"' in data['html']
     assert 'data-custom-submit' not in data['html']
+
+
+TILES = """
+const A = require(process.env.MOD_JS);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const html = A.renderActionFormCardHtml({ esc, formId: 'f', spec: { mode: 'choice', title: 'Run: bake',
+    description: '1 job(s)', options: [
+        { id: 'auto', label: 'Any machine with room', action: 'workers.run' },
+        { id: 'on-lap', label: 'Run on lap only', action: 'workers.run' },
+        { id: 'not-now', label: "Don't run it" }],
+    commands: ['unity -batchmode -executeMethod <Build>'],
+    machines: [
+        { name: 'Lap<top>', state: 'free', status: 'Free', ram_used_mb: 8192, ram_total_mb: 32768,
+          vram_used_mb: null, vram_total_mb: null, eta_s: 400, detail: '24 GB free', option: 'on-lap' },
+        { name: 'Tower', state: 'offline', status: 'Offline', detail: 'last seen 3 days ago', option: '' }] } });
+const tile = /<button[^>]*cuttle-machine-tile[^>]*>/.exec(html);
+console.log(JSON.stringify({
+    tileOption: tile && /data-action-form-option="([^"]*)"/.exec(tile[0])[1],
+    tiles: (html.match(/cuttle-machine-tile is-/g) || []).length,
+    offlineClickable: /<button[^>]*is-offline/.test(html),
+    restOptions: (html.match(/cuttle-machine-rest[\\s\\S]*?<\\/div>/) || [''])[0]
+        .match(/data-action-form-option="([^"]*)"/g),
+    ramWidth: /<u style="width:(\\d+)%/.exec(html)[1],
+    eta: html.includes('~7 min'),
+    ramValue: html.includes('8/32 GB'),
+    offlineLine: html.includes('cuttle-machine-offline">Offline: Tower</div>'),
+    escaped: html.includes('Lap&lt;top&gt;') && !html.includes('Lap<top>'),
+    descInDetails: html.indexOf('cuttle-machine-details') < html.lastIndexOf('1 job(s)'),
+    commandShown: html.includes('<code>unity -batchmode -executeMethod &lt;Build&gt;</code>')
+        && html.indexOf('cuttle-run-commands') < html.indexOf('cuttle-machine-tiles'),
+    descAtTop: html.includes('<div class="cuttle-action-form-desc">1 job(s)</div><div class="cuttle-machine-tiles">'),
+}));
+"""
+
+
+@node_only
+def test_machine_tiles_pick_their_option_and_keep_details_folded():
+    proc = subprocess.run(["node", "-e", TILES], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                          env={**os.environ, "MOD_JS": str(MOD_JS)})
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)
+    assert out["tileOption"] == "on-lap" and out["tiles"] == 1 and not out["offlineClickable"]
+    assert out["offlineLine"] and out["ramValue"]  # offline machines are one line, not empty tiles
+    assert out["restOptions"] == ['data-action-form-option="auto"', 'data-action-form-option="not-now"']
+    assert out["ramWidth"] == "25" and out["eta"] and out["escaped"]
+    assert out["descInDetails"] and not out["descAtTop"]
+    assert out["commandShown"]  # the exact command is above the tiles, escaped, not folded away

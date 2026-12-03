@@ -355,6 +355,14 @@ def normalize_action_form_spec(
     watch = _normalize_watch(spec.get("watch"))
     if watch:
         out["watch"] = watch
+    machines = _normalize_machines(spec.get("machines"), {str(o.get("id")) for o in options})
+    if machines:
+        out["machines"] = machines
+    # Exact commands a mesh run card approves (adapters/command): shown, never folded away.
+    raw_commands = spec.get("commands") if isinstance(spec.get("commands"), list) else []
+    commands = [str(c).strip()[:400] for c in raw_commands if str(c).strip()][:6]
+    if commands:
+        out["commands"] = commands
     from api.flask_restart import canonicalize_restart_form
     return canonicalize_restart_form(out)
 
@@ -444,6 +452,46 @@ def merge_watch_snapshot_into_spec(
     )
     if should_lock:
         out["locked"] = True
+    return out
+
+
+MACHINE_STATES = ("free", "using", "busy", "full", "offline")
+
+
+def _normalize_machines(raw: Any, option_ids: set) -> List[Dict[str, Any]]:
+    """Machine tiles for a placement card (``api.device_workers.runs.plan``).
+
+    Each tile is display data plus the id of the card option it picks; a tile
+    naming no existing option renders unclickable."""
+    if not isinstance(raw, list):
+        return []
+
+    def _mb(v: Any) -> Optional[int]:
+        try:
+            return max(0, int(v)) if v is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    out = []
+    for m in raw[:8]:
+        if not isinstance(m, dict) or not str(m.get("name") or "").strip():
+            continue
+        state = str(m.get("state") or "").strip().lower()
+        option = str(m.get("option") or "").strip()
+        try:
+            eta = max(0, int(m["eta_s"])) if m.get("eta_s") is not None else None
+        except (TypeError, ValueError):
+            eta = None
+        out.append({
+            "name": str(m["name"]).strip()[:40],
+            "state": state if state in MACHINE_STATES else "busy",
+            "status": str(m.get("status") or "").strip()[:40],
+            "ram_used_mb": _mb(m.get("ram_used_mb")), "ram_total_mb": _mb(m.get("ram_total_mb")),
+            "vram_used_mb": _mb(m.get("vram_used_mb")), "vram_total_mb": _mb(m.get("vram_total_mb")),
+            "eta_s": eta,
+            "detail": str(m.get("detail") or "").strip()[:240],
+            "option": option if option in option_ids else "",
+        })
     return out
 
 
@@ -2042,9 +2090,12 @@ def _toast_text(response: Any, fallback: str) -> str:
     return fallback
 
 
+_BUBBLE_HIDDEN_KEYS = {"card", "toast", "status_url"}
+
+
 def _answer_text(label: str, responses: List[Any], limit: int = 2000) -> str:
-    """The resumed agent's ``[action-result]`` message. JSON goes in a fenced block so
-    the chat bubble shows code, not markdown-mangled escapes; the agent still reads it."""
+    """The resumed agent's ``[action-result]`` message: the result's own sentence, then its
+    remaining fields as one line of fenced JSON (the agent reads it; the bubble stays short)."""
     head = f"[action-result] {label}"
     parts = []
     for response in responses:
@@ -2053,7 +2104,10 @@ def _answer_text(label: str, responses: List[Any], limit: int = 2000) -> str:
             parts.append(str(response or ""))
             continue
         summary = _toast_text(response, "")
-        body = json.dumps(data, ensure_ascii=False, indent=2)
+        # The sentence already says what happened; a follow-up card (``card``) is posted by
+        # the agent from its own verb (run-status), never shown here as escaped markup.
+        rest = {k: v for k, v in data.items() if k not in _BUBBLE_HIDDEN_KEYS}
+        body = json.dumps(rest, ensure_ascii=False)
         room = max(0, limit - len(head) - len(summary) - 16)
         parts.append((summary + "\n" if summary else "") + "```json\n" + body[:room] + "\n```")
     return (head + "\n" + "\n".join(parts))[:limit] if parts else head

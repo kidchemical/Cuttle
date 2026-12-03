@@ -7,10 +7,12 @@ action:<name> / supervisor:<profile>):
     {"milestone": {"do": ["wake"]},
      "tests": {"when": "pass", "do": ["supervisor:reviewer"]},
      "repeat_failures": {"n": 3, "do": ["stop", "wake"]},
-     "watched_paths": {"regex": "^(schema|api)/", "do": ["stop", "wake"]}}
+     "watched_paths": {"regex": "^(schema|api)/", "do": ["stop", "wake"]},
+     "job_finished": {"do": ["wake"]}, "log_stalled": {"minutes": 20}, "gpu_overlap": {}}
 
 Detection is deterministic and host-side (session events: ``tool`` with its
-command + failed flag, ``tasks`` with items just checked off); the response
+command + failed flag, ``tasks`` with items just checked off; the machine
+checkpoints are measured on each check by ``machine_sweep``); the response
 runs through ``worker`` like a guard violation. ``stop`` halts the worker
 until someone sends it on: that is the "approve before proceeding" gate.
 """
@@ -44,7 +46,33 @@ CHECKPOINTS = {
         'help': 'Files matching a pattern (schemas, API contracts, migrations, …) change.',
         'ask': 'This touches a contract. Review the change; it needs explicit approval before the work builds on it.',
     },
+    # Host-measured (api.chat_ops.machine_sweep): read on every check, and a
+    # detached job resolving pulls the next check forward (triggers.on_jobs_finished).
+    'job_finished': {
+        'label': 'Background job finished, chat idle',
+        'help': 'A detached job of the chat or its sub-agents ended and that chat is not working on it.',
+        'ask': 'Check that the chat picked up the result. If it is still waiting for that job, or claims it is '
+               'running, send it the outcome and its next step.',
+    },
+    'log_stalled': {
+        'label': 'Job output went quiet',
+        'help': "A running job's log or progress has not moved for N minutes.",
+        'ask': 'Look at its log or window: a stuck run (an app left in a run or play state, a hung '
+               'download, a retry loop) needs stopping and a fix; a long quiet step that is still alive needs nothing.',
+    },
+    'gpu_overlap': {
+        'label': 'GPU jobs overlap',
+        'help': 'Two agent-started GPU apps run at once, one of them this chat\'s.',
+        'ask': 'They compete for VRAM and the GPU and can skew each other\'s results (benchmarks, captures). '
+               'Decide which waits, and tell the owning chat.',
+    },
 }
+
+# What a new supervision wakes on when nothing more specific says (the dialog
+# mirrors this in chat_supervision_model.js CHECKPOINT_PRESETS).
+DEFAULT_CHECKPOINTS = {'milestone': {'do': ['wake']}, 'repeat_failures': {'n': 3, 'do': ['wake']},
+                       'job_finished': {'do': ['wake']}, 'log_stalled': {'minutes': 20, 'do': ['wake']},
+                       'gpu_overlap': {'do': ['wake']}}
 
 # A test runner at a command position (after cd/&&/;/|, env vars, timeout,
 # uv/poetry/pipenv run, an optional path prefix), never inside an argument.
@@ -95,6 +123,11 @@ def parse_checkpoints(raw: Any) -> Dict[str, Dict[str, Any]]:
             except re.error as exc:
                 raise ValueError(f'watched_paths.regex is not a valid regex: {exc}') from None
             entry['regex'] = regex
+        elif cid == 'log_stalled':
+            minutes = int(cfg.get('minutes') or 20)
+            if not 5 <= minutes <= 240:
+                raise ValueError('log_stalled.minutes must be 5–240')
+            entry['minutes'] = minutes
         out[cid] = entry
     return out
 

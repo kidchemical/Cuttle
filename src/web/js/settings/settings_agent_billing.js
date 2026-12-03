@@ -2,7 +2,8 @@
    `CuttleSettingsAgentBilling.mount(container)` reads /api/settings/agent-billing
    and builds one row per agent that can bill to a subscription or to API
    credit (Claude Code today): which goes first, automatic API fallback when
-   the subscription runs out, and the monthly API budget. A chat can override
+   the subscription runs out, the monthly API budget the meter counts down
+   from, and whether a spent budget stops API turns. A chat can override
    the order from the composer agent popup; one message with /use-api or
    /use-subscription. */
 (function (root) {
@@ -36,18 +37,21 @@
             prefer: values.prefer === 'api' ? 'api' : 'subscription',
             fallback_enabled: !!values.fallback,
             monthly_budget_usd: budget === '' ? null : Number(budget),
+            budget_stops: !!values.stops,
         };
     }
 
     /** One status line for an agent's API side. Pure. */
     function statusLine(view) {
         const v = view || {};
-        if (v.killed) return 'API billing is switched off on this server (CUTTLE_CLAUDE_API_FALLBACK=0).';
-        if (!v.has_key) return 'No Anthropic API key yet — add one in Settings → Providers. Until then every turn uses the subscription.';
         const spent = '$' + Number(v.month_usd || 0).toFixed(2);
-        return v.monthly_budget_usd
-            ? spent + ' of $' + Number(v.monthly_budget_usd).toFixed(0) + ' API budget spent this month.'
-            : spent + ' API credit spent this month (no budget cap).';
+        const signal = v.credit_signal || {};
+        const state = signal.status === 'ok' ? 'OK' : signal.status === 'out_of_credit' ? 'out of credit' : '';
+        const when = signal.observed_at ? new Date(signal.observed_at * 1000).toLocaleString() : '';
+        const route = v.killed ? ' API billing is switched off on this server (CUTTLE_CLAUDE_API_FALLBACK=0).'
+            : !v.has_key ? ' No Anthropic API key yet — add one in Settings → Providers.' : '';
+        return spent + (v.monthly_budget_usd ? ' of $' + Number(v.monthly_budget_usd).toFixed(0) + ' budget' : '')
+            + ' spent by Cuttle this month.' + (state ? ' Credit: ' + state + (when ? ' (seen ' + when + ')' : '') + '.' : '') + route;
     }
 
     function agentRow(agent, view, onSaved) {
@@ -76,6 +80,7 @@
         const fbControl = el('div', '', 'setting-control');
         const fb = el('input');
         fb.type = 'checkbox';
+        fb.setAttribute('role', 'switch');
         fb.checked = !!view.fallback_enabled;
         fb.setAttribute('aria-label', label + ' automatic API fallback');
         fbControl.append(fb);
@@ -84,7 +89,7 @@
         const budgetRow = el('div', '', 'setting-item');
         const budgetLab = el('div', '', 'setting-label');
         budgetLab.append(el('strong', 'Monthly API budget'), info('Monthly API budget',
-            'API-billed turns stop once this much is spent in a calendar month, and turns fall back to the subscription. Empty = no cap.'));
+            'What the API meter counts down from each calendar month. Anthropic has no API for your prepaid balance, so set what you want to spend (or your Console balance). Empty = the meter shows spend only.'));
         const budgetControl = el('div', '', 'setting-control');
         const budget = el('input', '', 'setting-input');
         budget.type = 'number';
@@ -96,21 +101,38 @@
         budgetControl.append(el('span', '$ ', 'setting-description'), budget);
         budgetRow.append(budgetLab, budgetControl);
 
+        const stopRow = el('div', '', 'setting-item');
+        const stopLab = el('div', '', 'setting-label');
+        stopLab.append(el('strong', 'Stop at budget'), info('Stop at budget',
+            'On: once the monthly budget is spent, no more turns bill to API credit until next month (turns wait for the subscription). Off: the budget only drives the meter.'));
+        const stopControl = el('div', '', 'setting-control');
+        const stops = el('input');
+        stops.type = 'checkbox';
+        stops.setAttribute('role', 'switch');
+        stops.checked = view.budget_stops !== false;
+        stops.setAttribute('aria-label', label + ' stop API turns when the budget is spent');
+        stopControl.append(stops);
+        stopRow.append(stopLab, stopControl);
+
         const note = el('div', statusLine(view), 'setting-description');
+        const link = el('a', 'View actual balance in Claude Console');
+        link.href = 'https://platform.claude.com/settings/billing';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
         const actions = el('div', '', 'provider-picker');
         const save = el('button', 'Save billing', 'control-button btn-start');
         save.type = 'submit';
         actions.append(save);
         const status = el('div', '', 'setting-description');
         status.setAttribute('role', 'status');
-        wrap.append(row, fbRow, budgetRow, note, actions, status);
+        wrap.append(row, fbRow, budgetRow, stopRow, note, link, actions, status);
         wrap.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             save.disabled = true;
             status.textContent = 'Saving…';
             try {
                 const body = {};
-                body[agent] = patchFrom({ prefer: order.value, fallback: fb.checked, budget: budget.value });
+                body[agent] = patchFrom({ prefer: order.value, fallback: fb.checked, budget: budget.value, stops: stops.checked });
                 const r = await fetch('/api/settings/agent-billing', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),

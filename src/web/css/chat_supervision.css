@@ -79,7 +79,9 @@ body.light-mode .chat-supervision-pill.is-warn { color: #8a5200; background: rgb
     background: var(--popup-bg);
     color: var(--popup-text);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    font: 13px/1.45 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.45;
 }
 
 .chat-supervision-panel-content { display: contents; }

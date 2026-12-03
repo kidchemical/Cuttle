@@ -5,11 +5,13 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from api.device_workers import render_results as rr
+from mesh_packs.blender import render_results as rr
+from mesh_packs.blender import routes as pack_routes
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
+    monkeypatch.setenv('CUTTLE_MESH_PACKS', 'blender')
     from api import auth_db, shared_media
     from api.device_workers.store import DeviceWorkerStore
     db = auth_db.AuthDatabase(tmp_path / 'chat.db')
@@ -187,13 +189,13 @@ def test_http_binding_requires_operator_and_chat_access(env, monkeypatch):
     app = Flask(__name__)
     app.register_blueprint(routes.workers_bp)
     client = app.test_client()
-    monkeypatch.setattr(routes, 'require_ui_operator',
+    monkeypatch.setattr(pack_routes, 'require_ui_operator',
                         lambda: (None, (jsonify(error='Owner required'), 403)))
     response = client.post('/api/workers/jobs/batch/batch/attachment',
                            json={'session_id': sid, 'output_dir': str(root)},
                            headers={'Authorization': 'Bearer worker-token'})
     assert response.status_code == 403
-    monkeypatch.setattr(routes, 'require_ui_operator', lambda: ({'id': 1}, None))
+    monkeypatch.setattr(pack_routes, 'require_ui_operator', lambda: ({'id': 1}, None))
     monkeypatch.setattr(http_authz, 'require_chat_session_access',
                         lambda value: (None, None, (jsonify(error='Chat denied'), 404)))
     assert client.post('/api/workers/jobs/batch/batch/attachment',

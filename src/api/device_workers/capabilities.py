@@ -183,22 +183,6 @@ def _gpus() -> tuple:
         return [], []
 
 
-# Process names of apps a person is using interactively; their memory is not the mesh's to take.
-INTERACTIVE_APPS = {"unity": "Unity Editor", "unity.exe": "Unity Editor", "blender": "Blender",
-                    "blender.exe": "Blender"}
-
-
-def classify_service(cmdline: List[str], cwd: str = "") -> str:
-    """Name of a long-lived adapter service a process is (``comfyui``), else ``""``.
-
-    ComfyUI is usually started as ``python main.py`` from its own folder, so the
-    working directory counts as much as the command line."""
-    joined = " ".join(cmdline or []).replace("\\", "/").lower()
-    if "main.py" in joined and "comfyui" in (joined + " " + (cwd or "").lower()):
-        return "comfyui"
-    return ""
-
-
 HEAVY_RSS_MB = 1024
 HEAVY_VRAM_MB = 256
 
@@ -233,6 +217,8 @@ def _processes(apps: List[Dict[str, Any]], gpus: List[Dict[str, Any]]) -> tuple:
         import psutil
     except ImportError:
         return [], {}, []
+    from api.device_workers import packs
+
     index_by_uuid = {g["uuid"]: g["index"] for g in gpus}
     vram_by_pid: Dict[int, Dict[int, int]] = {}
     for app in apps:
@@ -249,22 +235,19 @@ def _processes(apps: List[Dict[str, Any]], gpus: List[Dict[str, Any]]) -> tuple:
         rss_mb = int((info.get("memory_info").rss if info.get("memory_info") else 0) / (1024**2))
         vram_mb = sum(vram_by_pid.get(pid, {}).values())
         args = [str(a).lower() for a in (info.get("cmdline") or [])]
-        # The Unity Editor renames its main thread ("Unity Main Thre"), so the
-        # executable in the command line identifies the app, not the process name.
+        # Some apps rename their main thread, so the executable in the command
+        # line identifies the app as much as the process name does.
         exe = args[0].replace("\\", "/").rsplit("/", 1)[-1] if args else ""
-        label = INTERACTIVE_APPS.get(exe) or INTERACTIVE_APPS.get(name)
-        # A headless run (blender -b, Unity -batchmode) is a job, not a person's session;
-        # Unity Hub's own `unity serve` helper is not the Editor.
-        if label == "Unity Editor" and "-projectpath" not in args:
-            label = None
-        headless = bool(label) and bool({"-b", "--background", "-batchmode"} & set(args))
-        service = ""
-        if name.startswith("python") and "main.py" in " ".join(args):
+        # Which apps are a person's session, and which run headless, is pack knowledge.
+        label, headless = packs.classify_process(exe, name, args) or ("", False)
+
+        def cwd(proc=proc) -> str:
             try:
-                cwd = proc.cwd()
+                return proc.cwd()
             except (psutil.Error, OSError):
-                cwd = ""
-            service = classify_service(info.get("cmdline") or [], cwd)
+                return ""
+
+        service = packs.classify_service(name, info.get("cmdline") or [], cwd)
         if label and not headless:
             interactive[label] = interactive.get(label, 0) + rss_mb
             kind = "interactive"
@@ -284,46 +267,6 @@ def _processes(apps: List[Dict[str, Any]], gpus: List[Dict[str, Any]]) -> tuple:
                           "vram_mb": vram_mb, "kind": kind})
     heavy.sort(key=lambda h: -(h["rss_mb"] + h["vram_mb"]))
     return [{"name": k, "rss_mb": v} for k, v in sorted(interactive.items())], services, heavy[:12]
-
-
-def _blender_gpu() -> Optional[str]:
-    if _which("nvidia-smi"):
-        return "optix"
-    return None
-
-
-def find_blender_executable(bin_hint: str = "") -> Optional[str]:
-    """Locate blender.exe — PATH, hint, or Program Files\\Blender Foundation\\*."""
-    hint = (bin_hint or "").strip()
-    if hint and Path(hint).is_file():
-        return hint
-    which = shutil.which("blender")
-    if which:
-        return which
-    # Env override (useful when not on PATH)
-    env = (os.environ.get("CUTTLE_BLENDER_BIN") or os.environ.get("BLENDER_BIN") or "").strip()
-    if env and Path(env).is_file():
-        return env
-    roots = [
-        Path(r"C:\Program Files\Blender Foundation"),
-        Path(r"C:\Program Files (x86)\Blender Foundation"),
-    ]
-    found: List[Path] = []
-    for root in roots:
-        if not root.is_dir():
-            continue
-        try:
-            for child in root.iterdir():
-                exe = child / "blender.exe"
-                if exe.is_file():
-                    found.append(exe)
-        except OSError:
-            continue
-    if not found:
-        return None
-    # Prefer highest version directory name (Blender 4.4 > 4.2 > 3.6)
-    found.sort(key=lambda p: p.parent.name, reverse=True)
-    return str(found[0])
 
 
 def cuttle_version() -> str:
@@ -354,7 +297,6 @@ _BOOT_AT: float = 0.0
 # Features present in *this* running process (not merely on disk).
 RUNNING_FEATURES = frozenset(
     {
-        "blender_python_expr",
         "long_run_timeouts",
         "partial_retry",
     }
@@ -500,14 +442,18 @@ def refresh_boot_marker() -> str:
 RELOAD_ORDER = (
     "api.device_workers.long_run",
     "api.device_workers.job_policy",
-    "api.device_workers.profiles",
     "api.device_workers.config",
     "api.device_workers.admission",
     "api.device_workers.win_gpu_memory",
     "api.device_workers.capabilities",
     "api.device_workers.isolation",
     "api.device_workers.executor",
-    "api.device_workers.adapters.comfyui",
+    "api.device_workers.metrics",
+    "api.device_workers.programs",
+    "api.device_workers.staging",
+    "api.device_workers.packs",
+    # Enabled mesh packs' modules reload here (packs.reload_modules()).
+    "api.device_workers.adapters.command",
     "api.device_workers.adapters",
     "api.device_workers.intent",
     "api.device_workers.platform",
@@ -525,7 +471,10 @@ def reload_device_workers_modules() -> Dict[str, Any]:
 
     reloaded: List[str] = []
     errors: List[str] = []
-    for name in RELOAD_ORDER:
+    from api.device_workers import packs
+
+    at = RELOAD_ORDER.index("api.device_workers.adapters")
+    for name in (*RELOAD_ORDER[:at], *packs.reload_modules(), *RELOAD_ORDER[at:]):
         mod = sys.modules.get(name)
         if mod is None:
             continue
@@ -554,25 +503,27 @@ def collect_capabilities(
     load["gpu_pct"] = max((g["util_pct"] or 0.0 for g in gpus), default=None)
     load["psi"] = _psi()
     load["interactive"], load["services"], load["heavy"] = _processes(apps, gpus)
+    from api.device_workers import packs
+    from api.device_workers.programs import capability_key as program_key, installed
+
+    programs = installed()
     caps = {
         "shell": True,
         "filesystem": True,
         "python": True,
         "ffmpeg": _which("ffmpeg"),
-        "blender": bool(find_blender_executable()),
-        "blender_gpu": _blender_gpu(),
-        "blender_bin": find_blender_executable() or None,
-        "unity": bool(
-            os.environ.get("UNITY_PATH")
-            or Path(r"C:\Program Files\Unity\Hub\Editor").is_dir()
-        ),
+        # What a command job can name (api.device_workers.programs); found, never registered.
+        "programs": programs,
+        **{program_key(name): True for name in programs},
         "ollama": _which("ollama"),
         "agent_cursor": _which("agent") or _which("cursor-agent"),
         "cuttle_self_update": is_checkout(),
         "install": "checkout" if is_checkout() else "packaged",
         "client_daemon": bool(os.environ.get("CUTTLE_CLIENT_DAEMON")),
         "features": sorted(RUNNING_FEATURES),
-        "blender_python_expr": True,
+        "mesh_packs": packs.enabled_names(),
+        # Enabled mesh packs add what they know about this machine's apps.
+        **packs.capabilities(),
     }
     try:
         # Execution node ad (api.exec_nodes): opt-in flag + installed agent CLIs.
@@ -582,6 +533,10 @@ def collect_capabilities(
         load["agent_turns"] = exec_node.running()
     except Exception:
         caps["agent_exec"] = False
+    # Command jobs (adapters/command) need the same opt-in, but not a free agent-turn slot.
+    from api.device_workers.config import agent_exec_enabled
+
+    caps["agent_commands"] = agent_exec_enabled()
     storage = dict(storage_extra or {})
     disk_rev = cuttle_git_rev()
     boot = boot_git_rev()

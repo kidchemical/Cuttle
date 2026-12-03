@@ -642,7 +642,7 @@ def test_resume_binding_shares_src_and_repo_root(tmp_path, monkeypatch):
     assert load_cursor_resume_id(str(src), sid) is None
 
 
-def test_resume_binding_shares_source_and_unity_parent(tmp_path, monkeypatch):
+def test_resume_binding_shares_a_nested_repo_and_its_registered_folder(tmp_path, monkeypatch):
     map_file = tmp_path / "cursor_cli_session_map.json"
     monkeypatch.setattr(
         "scripts.utilities.cursor_cli_session_store._map_file",
@@ -656,7 +656,7 @@ def test_resume_binding_shares_source_and_unity_parent(tmp_path, monkeypatch):
     )
 
     root = tmp_path / "DemoGame"
-    source = root / "source"
+    source = root / "app"  # any folder name: the nested .git is what counts
     source.mkdir(parents=True)
     import subprocess
 
@@ -672,7 +672,7 @@ def test_resume_binding_shares_source_and_unity_parent(tmp_path, monkeypatch):
     aliases = cwd_alias_candidates(str(root))
     assert str(source.resolve()) in aliases
 
-    # New chat: no resume yet → workspace is nested git (source/)
+    # New chat: no resume yet → workspace is the nested repo
     ws, got = prepare_cursor_agent_workspace(str(root), sid)
     assert got is None
     assert Path(ws).resolve() == source.resolve()

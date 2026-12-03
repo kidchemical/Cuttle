@@ -188,7 +188,7 @@ def _assistant_identity_meta(
 
         result = annotate_runner_result(result, spec, session_id=child.session_id if child else None)
         # Child bubble = the child harness, never Auto inferred from a missing
-        # model_override / session pin (that is what painted Grok Riddler as Auto).
+        # model_override / session pin (that once badged a pinned-model child as Auto).
         # With no spec model/effort the chip falls back to what the harness
         # actually ran (result agent_model/agent_effort), so agent-only spawns
         # still badge the full `Agent - model · effort` chip on the full page.

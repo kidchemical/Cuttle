@@ -39,6 +39,10 @@ own vendor shapes; the event owner owns persistence, snapshots and retention.
   `python -m api.jobs work-tree`). The same read feeds live-status `background`
   (the chat's pinned background-work bubble) and the sessions list `background`
   flag (history badge, space/pane activity dot "Working in background").
+  Supervision System care also reports detached roots older than one hour that
+  are separate from a watched PID when no turn is running; review their purpose
+  before ending them. Watches without an identifiable PID are excluded from
+  this extra check to avoid treating a watched unit as an orphan.
 - Settings → Data → Databases: sizes for known stores, plus agent-events policy,
   prune, vacuum and typed-confirm reset. Other stores currently expose sizes;
   their owning subsystems retain their existing maintenance interfaces.

@@ -16,8 +16,8 @@ from api.device_workers.config import (
     heartbeat_stale_seconds,
     lease_seconds,
 )
-from api.device_workers import run_watch
-from api.device_workers.executor import validate_job_submission
+from api.device_workers import packs, run_watch
+from api.device_workers.executor import validate_direct_submission
 from api.device_workers.store import get_store
 from api.exec_nodes.routes import exec_nodes_bp
 from api.http_authz import require_ui_operator
@@ -25,6 +25,9 @@ from api.http_authz import require_ui_operator
 workers_bp = Blueprint("device_workers", __name__, url_prefix="/api/workers")
 # Execution nodes ride the mesh: /api/workers/exec/* (owner: api.exec_nodes).
 workers_bp.register_blueprint(exec_nodes_bp)
+# Mesh packs' own routes (api.device_workers.packs); each answers only while its pack is enabled.
+for _pack_bp in packs.blueprints():
+    workers_bp.register_blueprint(_pack_bp)
 
 
 def _auth_or_401():
@@ -273,7 +276,8 @@ def register_worker():
         )
     except ValueError as e:
         return jsonify({"success": False, "error": str(e)}), 400
-    return jsonify({"success": True, "worker": worker})
+    # Packs enabled on this Host apply to its workers too (api.device_workers.packs).
+    return jsonify({"success": True, "worker": worker, "mesh_packs": packs.configured()})
 
 
 @workers_bp.route("/heartbeat", methods=["POST"])
@@ -308,7 +312,7 @@ def submit_job():
     data = request.get_json(silent=True) or {}
     jtype = _normalize_job_type(str(data.get("type") or "").strip())
     params = data.get("params") if isinstance(data.get("params"), dict) else {}
-    ok, err = validate_job_submission(jtype, params)
+    ok, err = validate_direct_submission(jtype, params)
     if not ok:
         return jsonify({"success": False, "error": err}), 400
     if not device_workers_enabled():
@@ -399,6 +403,35 @@ def job_heartbeat(job_id: str):
     return jsonify({"success": True})
 
 
+@workers_bp.route("/jobs/<job_id>/inputs/<int:index>", methods=["GET"])
+def job_input(job_id: str, index: int):
+    """A ``command`` job's approved input (api.device_workers.staging), only to the worker running it."""
+    from pathlib import Path
+
+    from flask import Response
+
+    from api.device_workers import staging
+
+    ok, bound, err = resolve_worker_identity(request)
+    if not ok or not bound:
+        return jsonify({"success": False, "error": err or "worker token required"}), 401
+    job = get_store().get_job(job_id)
+    if not job or job.get("type") != "command" or job.get("claimed_by") != bound \
+            or job.get("status") not in ("claimed", "running"):
+        return jsonify({"success": False, "error": "no running command job of this worker"}), 404
+    items = staging.inputs_of(job.get("params") or {})
+    if not 0 <= index < len(items):
+        return jsonify({"success": False, "error": "no such input"}), 404
+    path = Path(items[index]["from_host"])
+    if not path.exists():
+        return jsonify({"success": False, "error": f"{path} no longer exists on the Host"}), 410
+    kind, total, chunks = staging.stream(path)
+    headers = {"X-Cuttle-Kind": kind, "X-Cuttle-Bytes": str(total)}
+    if kind == "file":
+        headers["Content-Length"] = str(total)
+    return Response(chunks, mimetype="application/octet-stream", headers=headers, direct_passthrough=True)
+
+
 @workers_bp.route("/jobs/<job_id>/complete", methods=["POST"])
 def complete_job(job_id: str):
     data = request.get_json(silent=True) or {}
@@ -475,76 +508,6 @@ def probe_worker_route(worker_id: str):
     result = probe_worker(worker_id, timeout_seconds=timeout)
     code = 200 if result.get("success") else 504 if "timeout" in str(result.get("error") or "").lower() else 400
     return jsonify(result), code
-
-
-@workers_bp.route("/jobs/blender-shard", methods=["POST"])
-def blender_shard():
-    """Enqueue blender_render shards across online blender workers."""
-    denied = _ui_operator_or_401()
-    if denied:
-        return denied
-    from api.device_workers.platform import submit_blender_shards
-
-    data = request.get_json(silent=True) or {}
-    try:
-        fs = int(data.get("frame_start") or 1)
-        fe = int(data.get("frame_end") or fs)
-    except (TypeError, ValueError):
-        return jsonify({"success": False, "error": "frame_start/frame_end must be ints"}), 400
-    result = submit_blender_shards(
-        blend_file=str(data.get("blend_file") or "").strip(),
-        output_dir=str(data.get("output_dir") or "").strip(),
-        frame_start=fs,
-        frame_end=fe,
-        engine=str(data.get("engine") or "").strip(),
-        blender_bin=str(data.get("blender_bin") or "").strip(),
-        submitted_by=str(data.get("submitted_by") or "api").strip() or "api",
-        prefer_remote=bool(data.get("prefer_remote", True)),
-        max_shards=int(data.get("max_shards") or 8),
-        dry_run=bool(data.get("dry_run")),
-        distribution=str(data.get("distribution") or "work_steal").strip() or "work_steal",
-        chunk_size=int(data.get("chunk_size") or 0),
-        batch_id=str(data.get("batch_id") or "").strip(),
-    )
-    code = 200 if result.get("success") else 400
-    return jsonify(result), code
-
-
-@workers_bp.route("/jobs/batch/<batch_id>", methods=["GET"])
-def blender_batch_status(batch_id: str):
-    """Summarize a blender work-steal / shard batch by batch_id."""
-    denied = _ui_operator_or_401()
-    if denied:
-        return denied
-    from api.device_workers.platform import batch_status
-
-    result = batch_status(batch_id)
-    code = 200 if result.get("success") else 400
-    return jsonify(result), code
-
-
-@workers_bp.route('/jobs/batch/<batch_id>/attachment', methods=['POST'])
-def register_render_attachment(batch_id):
-    """Operator-authored host output binding, never accepted from a worker token."""
-    denied = _ui_operator_or_401()
-    if denied:
-        return denied
-    from api.http_authz import require_chat_session_access
-    from api.device_workers.render_results import register, reconcile
-    data = request.get_json(silent=True) or {}
-    _user, session_id, denied = require_chat_session_access(data.get('session_id'))
-    if denied:
-        return denied
-    try:
-        if data.get('reconcile'):
-            result = reconcile(batch_id, session_id=session_id)
-        else:
-            result = register(batch_id, session_id, data.get('output_dir'),
-                              video_path=data.get('video_path') or '',
-                              encode_job_id=data.get('encode_job_id') or '')
-        return jsonify(result), 200 if result.get('success') else 400
-    except (ValueError, TypeError, OSError) as exc:
-        return jsonify(success=False, error=str(exc)), 400
 
 
 @workers_bp.route("/jobs/<job_id>/fail", methods=["POST"])

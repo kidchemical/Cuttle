@@ -50,10 +50,14 @@ def _seed_db(tmp_path):
 
 
 def test_default_playbook_normalizes_and_lists_profiles():
+    from api.subagents.profiles import BUILTIN_IDS
+
     pb = model.default_playbook()
-    assert pb["schema"] == 2 and [t["role"] for t in pb["tiers"]] == ["worker", "escalation", "expert"]
-    assert model.referenced_profiles(pb) == ["grunt", "grunt-muse", "escalate", "expert-claude", "expert-codex"]
-    assert model.missing_profiles(pb, ["grunt"]) == ["grunt-muse", "escalate", "expert-claude", "expert-codex"]
+    assert pb["schema"] == 2 and [t["role"] for t in pb["tiers"]] == ["worker", "expert"]
+    # The seed works on a fresh install: it names only built-in profiles.
+    assert model.referenced_profiles(pb) == ["builder", "scout", "critic"]
+    assert set(model.referenced_profiles(pb)) <= BUILTIN_IDS
+    assert model.missing_profiles(pb, ["builder"]) == ["scout", "critic"]
 
 
 @pytest.mark.parametrize("raw,needle", [
@@ -79,11 +83,11 @@ def test_normalize_rejects_bad_documents(raw, needle):
 
 def test_normalize_drops_unknown_keys_and_parses_branch_text():
     pb = model.normalize_playbook({
-        "id": "Galaxy Run", "evil": 1,
+        "id": "Release Run", "evil": 1,
         "tiers": [{"role": "worker", "profiles": ["grunt", "grunt", ""]}],
         "supervisor": {"forbid_branches": "master, dev/core", "agent": "Cursor"},
     })
-    assert pb["id"] == "galaxy-run" and "evil" not in pb
+    assert pb["id"] == "release-run" and "evil" not in pb
     assert pb["tiers"][0]["members"] == [{"profile": "grunt", "on": True}]
     assert pb["supervisor"]["forbid_branches"] == ["master", "dev/core"]
     assert pb["supervisor"]["agent"] == "cursor"
@@ -92,29 +96,29 @@ def test_normalize_drops_unknown_keys_and_parses_branch_text():
 def test_render_brief_carries_limits_rules_and_pins():
     pb = model.normalize_playbook({**model.default_playbook(),
                                    "limits": {"solo_attempts": 3, "solo_minutes": 25, "setup_retries": 1},
-                                   "notes": "Stay on Galaxy."})
-    profiles = {"grunt": {"agent": "cursor", "model": "auto"},
-                "expert-claude": {"agent": "claude", "model": "claude-opus-5-5", "effort": "high"}}
+                                   "notes": "Stay on release/1.2."})
+    profiles = {"builder": {"agent": "cursor", "model": "auto"},
+                "critic": {"agent": "claude", "model": "claude-opus-5-5", "effort": "high"}}
     text = model.render_brief(pb, profiles, chat_handle="CH-000042", goal="ship it")
     assert "CH-000042" in text and "Goal: ship it" in text
     assert "after 3 failed attempts or about 25 minutes without progress" in text
     assert "After 1 setup failures" in text
     assert "never send `items`" in text
-    assert "`grunt`: cursor auto" in text and "claude claude-opus-5-5 (high)" in text
-    assert "(missing profile)" in text  # grunt-muse not supplied
-    assert "Stay on Galaxy." in text
+    assert "`builder`: cursor auto" in text and "claude claude-opus-5-5 (high)" in text
+    assert "(missing profile)" in text  # scout not supplied
+    assert "Stay on release/1.2." in text
     assert model.render_brief(pb, profiles) == model.render_brief(pb, profiles)
 
 
 def test_supervisor_argv_follows_chip_and_carries_guards():
     pb = model.normalize_playbook({**model.default_playbook(), "supervisor": {
-        "require_branch": "dev/multiplayer", "require_path": "/w/galaxy",
+        "require_branch": "release/1.2", "require_path": "/w/app",
         "forbid_branches": ["master", "dev/core"]}})
-    argv = model.supervisor_argv(pb, "CH-001548", {"grunt": {"agent": "cursor", "model": "auto"}})
+    argv = model.supervisor_argv(pb, "CH-001548", {"builder": {"agent": "cursor", "model": "auto"}})
     assert argv[:4] == ["supervise", "CH-001548", "--every", "900"]
     assert "--agent" not in argv
-    assert argv[argv.index("--require-branch") + 1] == "dev/multiplayer"
-    assert argv[argv.index("--require-path") + 1] == "/w/galaxy"
+    assert argv[argv.index("--require-branch") + 1] == "release/1.2"
+    assert argv[argv.index("--require-path") + 1] == "/w/app"
     assert [argv[i + 1] for i, a in enumerate(argv) if a == "--forbid-branch"] == ["master", "dev/core"]
     tiers = json.loads(argv[argv.index("--model-tiers") + 1])
     assert tiers["worker"][0] == "cursor auto"
@@ -628,7 +632,7 @@ def test_playbook_checkpoints_reach_a_schedule_that_never_stored_any(tmp_path, o
     adding checkpoints to the playbook applies them instead of reading as 'kept'."""
     from api.chat_ops import store as ops_store
 
-    db, owner, sup, op, pb = _supervised(tmp_path, monkeypatch)
+    db, owner, sup, op, pb = _supervised(tmp_path, monkeypatch, checkpoints={})
     bare = service.save_playbook(owner, {**pb, "supervisor": {**pb["supervisor"], "checkpoints": {}}}, db=db)
     assert "checkpoints" not in ops_store.find(op["id"])["payload"]
     points = {"milestone": {"do": ["wake"]}, "repeat_failures": {"n": 3, "do": ["wake"]}}

@@ -282,19 +282,26 @@
         }
         if (sessionId == null || sessionId === '') return;
         markChatSessionUnread(sessionId, {manual: true});
-        if (session.current() != null && sessionIdsEqual(session.current(), sessionId)) {
-            _manualUnreadHoldId = String(sessionId);
-            // Title green dot until click/type; prefs flag survives leave → reopen.
-            chatNeedsAck = true;
-            chatViewportActivated = false;
-            syncChatAttentionIndicators();
-        }
+        applyManualSessionAttention(sessionId, true);
         syncHistoryUnreadIndicators();
         closeAllSessionMenus();
         try {
             const toast = window.showToast;
             if (typeof toast === 'function') toast('Marked as unread', 'info');
         } catch (_) {}
+    }
+
+    function applyManualSessionAttention(sessionId, unread) {
+        if (!sessionIdsEqual(session.current(), sessionId)) return;
+        _manualUnreadHoldId = unread ? String(sessionId) : null;
+        if (!unread) {
+            resetChatAttentionState();
+            return;
+        }
+        // Title green dot until click/type; prefs flag survives leave → reopen.
+        chatNeedsAck = true;
+        chatViewportActivated = false;
+        syncChatAttentionIndicators();
     }
 
     function markCurrentSessionUnreadFromMenu(event) {
@@ -478,6 +485,12 @@
     const generation = CuttleChatGeneration.createGenerationState();
     /** Session ids known to be generating (local stream and/or remote live status). */
     const runningSessionIds = new Set();
+    /**
+     * Session whose host maintenance (auto-compact) is running. The server
+     * answers sends with busy until it ends, so follow-ups must wait: draining
+     * here used to loop send -> busy -> re-queue (toast each time).
+     */
+    let maintenanceSessionId = null;
     /** Sessions with an active action form (pending restart / watch) — same spinner. */
     const formAwaitingSessionIds = new Set();
     /**
@@ -823,6 +836,7 @@
         if (isLoadingThisSession()) return true;
         if (document.getElementById('typing-indicator-remote')) return true;
         if (session.current() == null) return false;
+        if (maintenanceSessionId != null && sessionIdsEqual(maintenanceSessionId, session.current())) return true;
         return [...runningSessionIds].some((rid) => sessionIdsEqual(rid, session.current()));
     }
 
@@ -1656,6 +1670,7 @@
         syncSubagentAttention: () => historyPanel.syncHistorySubagentAttention(),
         scheduleBroadcast: () => scheduleChatActivityBroadcast(),
         currentSessionId: () => session.current(),
+        applyManualSessionAttention,
         attentionPrefsFor,
         attentionActive: () => chatAttentionActive(),
         attentionIsError: () => chatAttentionIsError,
@@ -3847,6 +3862,12 @@
     // menu + rename/delete modal lifecycle live in chat_history_panel.js
     // (CuttleChatHistoryPanel). The page supplies row/header renderers, project
     // resolution, session/attention capabilities and action effects.
+    const historyDisplay = CuttleChatHistoryDisplay.create({
+        doc: document,
+        storage: localStorage,
+        onLayoutChange: () => historyPanel.reloadKeepingSearch(),
+    });
+
     const historyPanel = CuttleChatHistoryPanel.create({
         win: window,
         doc: document,
@@ -3879,8 +3900,11 @@
         sessionHasPausedFollowup,
         sessionHasActiveFollowup,
         refreshLocalOpenPanes,
+        historyLayout: historyDisplay.layout,
         // Row menu + modal orchestration capabilities.
         buildSessionMenuHTML: sessionMenu.html,
+        markGroupAttention: serverAttention.markGroup,
+        toast: (msg, kind) => window.showToast?.(msg, kind),
         refreshGitPushMenuMode: gitPush.refreshMenuMode,
         closeChatChromeMenu: sessionMenu.close,
         getChatSessionDisplayTitle,
@@ -6578,52 +6602,6 @@
     }
     
     // Chat history panel management
-    function setupHistoryDisplayFilters() {
-        const button = document.getElementById('chatHistoryFilterButton');
-        const popover = document.getElementById('chatHistoryDisplayFilters');
-        if (!button || !popover) return;
-        const key = 'chatHistoryDisplayFilters';
-        const defaults = { project: false, worktree: true, branch: true, agent: true, allAgents: false, commands: false };
-        let prefs = defaults;
-        try { prefs = Object.assign({}, defaults, JSON.parse(localStorage.getItem(key) || '{}')); } catch (_) {}
-        const apply = () => {
-            document.body.classList.toggle('history-hide-project', !prefs.project);
-            document.body.classList.toggle('history-hide-worktree', !prefs.worktree);
-            document.body.classList.toggle('history-hide-branch', !prefs.branch);
-            document.body.classList.toggle('history-hide-agents', !prefs.agent);
-            document.body.classList.toggle('history-last-agent-only', prefs.agent && !prefs.allAgents);
-            document.body.classList.toggle('history-hide-commands', !prefs.commands);
-            popover.querySelectorAll('[data-history-display-pref]').forEach((input) => {
-                input.checked = !!prefs[input.dataset.historyDisplayPref];
-            });
-        };
-        apply();
-        button.addEventListener('click', (event) => {
-            event.stopPropagation();
-            popover.hidden = !popover.hidden;
-            button.setAttribute('aria-expanded', popover.hidden ? 'false' : 'true');
-        });
-        popover.addEventListener('click', (event) => event.stopPropagation());
-        popover.addEventListener('change', (event) => {
-            const input = event.target.closest('[data-history-display-pref]');
-            if (!input) return;
-            prefs[input.dataset.historyDisplayPref] = input.checked;
-            try { localStorage.setItem(key, JSON.stringify(prefs)); } catch (_) {}
-            apply();
-        });
-        document.addEventListener('click', (event) => {
-            if (popover.hidden || popover.contains(event.target) || button.contains(event.target)) return;
-            popover.hidden = true;
-            button.setAttribute('aria-expanded', 'false');
-        });
-        document.addEventListener('keydown', (event) => {
-            if (event.key !== 'Escape' || popover.hidden) return;
-            popover.hidden = true;
-            button.setAttribute('aria-expanded', 'false');
-            button.focus();
-        });
-    }
-
     function getChatHistoryPanel() {
         return document.getElementById('chatHistoryPanel');
     }
@@ -6720,7 +6698,7 @@
         if (window.CuttleTooltips && typeof window.CuttleTooltips.hide === 'function') {
             window.CuttleTooltips.hide();
         }
-        // Don't keep "Show N more" reveals across open/close — each open starts fresh.
+        // Each opening starts with collapsed parent groups and default paging.
         historyPanel.clearGroupReveals();
         const panel = getChatHistoryPanel();
         const overlay = document.getElementById('chatHistoryPanelOverlay');
@@ -7315,7 +7293,6 @@
                 _restorePendingAttachments: _restorePendingAttachments,
                 restoreComposerDraft: restoreComposerDraft,
                 markChatSessionRead: markChatSessionRead,
-                applyHistorySubagentExpandState: () => historyPanel.applyHistorySubagentExpandState(),
                 syncHistoryUnreadIndicators: syncHistoryUnreadIndicators,
                 syncChatAttentionIndicators: syncChatAttentionIndicators,
                 setupChatHistoryLazyLoad: setupChatHistoryLazyLoad,
@@ -7369,7 +7346,6 @@
                 transcriptNav: transcriptNav,
                 releaseManualUnreadHoldIfLeaving: releaseManualUnreadHoldIfLeaving,
                 adoptFollowupQueue: adoptFollowupQueue,
-                applyHistorySubagentExpandState: () => historyPanel.applyHistorySubagentExpandState(),
                 applySessionIdentity: applySessionIdentity,
                 setCurrentProject: assignChatProject,
                 setHubLiveStatusCache: function (v) { hubLiveStatusCache = v; },
@@ -8015,7 +7991,16 @@
         if (generation.loading) {
             removeRemoteWaitingIndicator();
             const liveActiveOther = remoteLiveStatusLooksActive(liveStatus);
-            if (session.current() && liveActiveOther) {
+            const otherIsBackground = !!(liveStatus && liveStatus.maintenance);
+            if (session.current() && liveActiveOther && otherIsBackground) {
+                maintenanceSessionId = session.current();
+                timelineNotices().setLive({
+                    type: 'compact',
+                    label: (liveStatus && liveStatus.status) || 'Auto-compacting…',
+                });
+                setHistorySessionRunning(session.current(), false);
+            } else if (session.current() && liveActiveOther) {
+                timelineNotices().setLive(null);
                 setHistorySessionRunning(session.current(), true);
                 const statusLabel = (liveStatus && liveStatus.status) || 'Waiting for reply…';
                 addRemoteWaitingIndicator(statusLabel);
@@ -8036,28 +8021,43 @@
             || transcriptEndsWithGenerationStop(messages)
         ) {
             removeRemoteWaitingIndicator();
+            timelineNotices().setLive(null);
             if (session.current()) setHistorySessionRunning(session.current(), false);
+            maintenanceSessionId = liveStatus && liveStatus.maintenance
+                && remoteLiveStatusLooksActive(liveStatus) ? session.current() : null;
             return;
         }
         // live-status is fetched in parallel with messages; a reply can already be
         // in history while that snapshot still says active. Prefer the transcript.
         const liveActiveRaw = remoteLiveStatusLooksActive(liveStatus);
-        // A follow-up (detached run answering a steer / finishing background
-        // work) lands as a new bubble: the existing reply does not end it.
+        // Host maintenance (auto-compact) or a detached follow-up must keep live
+        // UI after a reply is already painted; neither is a brand-new turn.
+        const isBackground = !!(liveStatus && liveStatus.maintenance);
         const liveActive = liveActiveRaw && (
             CuttleChatActivity.liveStatusIsFollowup(liveStatus)
+            || isBackground
             || !turnAlreadyShowsAssistantReply()
         );
         const statusLabel = (liveStatus && liveStatus.status) || 'Waiting for reply…';
-        const wasGeneratingUi = !!document.getElementById('typing-indicator-remote')
+        const wasMaintenance = maintenanceSessionId != null
+            && session.current() != null
+            && sessionIdsEqual(maintenanceSessionId, session.current());
+        maintenanceSessionId = liveActive && isBackground ? session.current() : null;
+        const wasGeneratingUi = wasMaintenance
+            || !!document.getElementById('typing-indicator-remote')
             || (session.current() != null
                 && [...runningSessionIds].some((rid) => sessionIdsEqual(rid, session.current())));
-        // Only show remote waiting when the server says a run is still active —
-        // not merely because the last stored message is from the user (e.g. after Stop).
+        // Compaction notice is inline only — never the history / title spinner,
+        // so an unread (green) reply stays visible while compacting.
         if (session.current()) {
-            setHistorySessionRunning(session.current(), liveActive);
+            setHistorySessionRunning(session.current(), liveActive && !isBackground);
         }
-        if (liveActive) {
+        timelineNotices().setLive(
+            liveActive && isBackground ? { type: 'compact', label: statusLabel } : null
+        );
+        if (liveActive && isBackground) {
+            removeRemoteWaitingIndicator();
+        } else if (liveActive) {
             addRemoteWaitingIndicator(statusLabel);
             if (liveStatus) stampLiveBubbleTurnRow(liveStatus.message_id, liveStatus.report_url, liveStatus.query_id);
             updateRemoteWaitingStatus(statusLabel, liveStatus && liveStatus.report_url);
@@ -12762,7 +12762,7 @@
             historyScroll.addEventListener('scroll', function () { historyPanel.closeMenu(); }, { passive: true });
         }
         historyPanel.setupModals();
-        setupHistoryDisplayFilters();
+        historyDisplay.setup();
         gitPush.setupConfirmModal();
 
         // Cross-device: refresh open session when tab becomes visible / focused

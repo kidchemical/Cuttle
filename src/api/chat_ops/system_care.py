@@ -3,12 +3,20 @@
 The host measures; the supervisor decides. Each check reads what the setting
 turned on and hands the worker one picture:
 
-* ``processes``: OS processes the supervised chat or its sub-agents still own
-  although their turns ended (``api.jobs.work_tree`` owners in state
-  ``processes``). A root the supervisor has not been told about wakes it once.
-* ``memory``: machine memory (psutil) and the kernel's OOM-kill counter
-  (``/proc/vmstat``, Linux). Low memory wakes the supervisor once per episode,
-  a new OOM kill every time, a working target included.
+* ``processes`` ("Clean up leftover processes", job hygiene): OS processes the
+  supervised chat or its sub-agents still own although their turns ended
+  (``api.jobs.work_tree`` owners in state ``processes``), plus old detached roots
+  separate from a known watched PID. A root the supervisor has not been told
+  about wakes it once for review. The rest of job hygiene (the chat's jobs and
+  their progress, finished jobs, armed timers, mesh jobs) is
+  ``api.chat_ops.machine_sweep``.
+* ``memory`` ("Watch machine memory", machine resources): machine memory
+  (psutil) and the kernel's OOM-kill counter (``/proc/vmstat``, Linux). Low
+  memory wakes the supervisor once per episode, a new OOM kill every time, a
+  working target included. Disk and GPU/VRAM come from ``machine_sweep``.
+  Both sweeps ride along under ``machine``; the wake triggers ``machine_sweep``
+  measures (``log_stalled``, ``gpu_overlap``, ``job_finished``) come back as
+  ``hits`` for the worker to fire.
 * ``display``: owned by ``api.chat_ops.display_care`` (keeps the display awake,
   reports it off); its picture rides along under ``display``.
 
@@ -31,6 +39,7 @@ _WORKING = ('busy', 'waiting_background')
 _TOP_CONSUMERS = 5
 _TOP_MIN_BYTES = 200 * 1024 * 1024
 _LEFTOVER_MAX = 12
+_DETACHED_REVIEW_SEC = 3600
 
 
 # -- pure ----------------------------------------------------------------------
@@ -58,13 +67,30 @@ def _row(owner: Mapping[str, Any], node: Mapping[str, Any]) -> Dict[str, Any]:
             'state': owner.get('state') or ''}
 
 
-def leftover(tree: Mapping[str, Any], chats: Iterable[Any]) -> List[Dict[str, Any]]:
-    """Process roots of ``chats`` whose owner has no live turn, wait or watch."""
+def leftover(tree: Mapping[str, Any], chats: Iterable[Any], *, now: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Idle roots and old detached roots unrelated to an identifiable watch."""
+    now = time.time() if now is None else now
     wanted = {str(c) for c in chats}
-    rows = [_row(owner, node) for owner in _owners(tree.get('owners'))
-            if str(owner.get('chat_session_id')) in wanted and owner.get('state') == 'processes'
-            for node in owner.get('processes') or ()]
+    rows = []
+    for owner in _owners(tree.get('owners')):
+        if str(owner.get('chat_session_id')) not in wanted:
+            continue
+        state = owner.get('state')
+        watches = owner.get('watches') or ()
+        # Without a PID a watched unit cannot be reliably separated from roots.
+        watched = {int(w.get('pid') or 0) for w in watches}
+        for node in owner.get('processes') or ():
+            if state == 'processes':
+                rows.append(_row(owner, node))
+            elif (state == 'watch' and watches and 0 not in watched and node.get('detached')
+                  and node.get('create_time') and now - float(node['create_time']) >= _DETACHED_REVIEW_SEC
+                  and not (_pids(node) & watched)):
+                rows.append(_row(owner, node))
     return sorted(rows, key=lambda r: -r['rss'])
+
+
+def _pids(node: Mapping[str, Any]) -> set:
+    return {int(node.get('pid') or 0)} | set().union(*(_pids(c) for c in node.get('children') or ()))
 
 
 def consumers(tree: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -137,7 +163,8 @@ def section(picture: Optional[Mapping[str, Any]], *, now: Optional[float] = None
                      f'({_END}; `python -m api.chat_cli status CH-…` says whether a chat is working). Never end '
                      "a working chat's processes to make room, and do not change machine memory settings "
                      '(swap, sysctl, OOM policy): tell the user what is using the memory instead.')
-    from api.chat_ops import display_care
+    from api.chat_ops import display_care, machine_sweep
+    lines += machine_sweep.section(picture.get('machine'), now=now)
     lines += display_care.section(picture.get('display'))
     return lines
 
@@ -173,14 +200,15 @@ def _memory() -> Optional[Dict[str, Any]]:
 
 
 def read(cfg: Mapping[str, Any], sid: Any, state: str, previous: Mapping[str, Any], *,
-         children: Iterable[Any] = ()) -> Dict[str, Any]:
-    """One check's picture: ``{leftover, memory, memory_state, consumers, display,
-    alert, tracking, seen}``. ``children``: the target's sub-agent chat ids. ``tracking``
-    goes into the schedule result; ``alert`` wakes the supervisor."""
+         children: Iterable[Any] = (), checkout: str = '') -> Dict[str, Any]:
+    """One check's picture: ``{leftover, memory, memory_state, consumers, machine, hits,
+    display, alert, tracking, seen}``. ``children``: the target's sub-agent chat ids.
+    ``tracking`` goes into the schedule result; ``alert`` wakes the supervisor; ``hits``
+    are checkpoint firings (``[(cid, lines)]``)."""
     on = brief.system(cfg.get('system'))
     out: Dict[str, Any] = {'leftover': [], 'measured': False, 'alert': False, 'tracking': {}, 'seen': {}}
     tree = None
-    if on['processes'] and state not in _WORKING:
+    if on['processes'] and state != 'busy':
         try:
             tree = _work_tree()
             out['leftover'] = leftover(tree, [sid, *children])
@@ -209,6 +237,14 @@ def read(cfg: Mapping[str, Any], sid: Any, state: str, previous: Mapping[str, An
             except Exception:
                 out['consumers'] = []
         out['alert'] = out['alert'] or out['memory_state']['alert']
+    from api.chat_ops import machine_sweep
+    sweep = machine_sweep.read(cfg, [sid, *children], tree, previous, checkout=checkout,
+                               memory=out.get('memory'))
+    out['machine'], out['hits'] = sweep['machine'], sweep['hits']
+    out['tracking'].update(sweep['tracking'])
+    if sweep['alert']:
+        out['seen']['disk_low'] = True
+    out['alert'] = out['alert'] or sweep['alert']
     from api.chat_ops import display_care
     out['display'] = display_care.read(cfg, state, previous)
     out['tracking'].update(out['display']['tracking'])

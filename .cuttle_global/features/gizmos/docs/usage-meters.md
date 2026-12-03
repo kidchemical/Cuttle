@@ -57,17 +57,37 @@ dollars, otherwise it falls back to `percent`), `size` (`regular` | `micro` |
 `pico` — footprint on the blade bar and float/pop-out: `regular` is the ring or
 card, `micro` a slim label · value over a thin horizontal bar, `pico` a
 two-letter tag and the bar only; the title bar pill ignores it),
-`notify_on_unblock` (bool, default off), and for `claude` only `billing`:
+`notify_on_unblock` (bool, default off), and `billing` for agents with an API
+side (`claude`, `cursor`; `usage_meter` options list it as `agents[].billing`):
 
-| `billing` | Shows |
-|---|---|
-| `subscription` (default) | the plan windows |
-| `api` | the API-credit row only (blocked once the monthly budget is spent) |
-| `both` | plan windows plus the API-credit row |
-| `current` | whichever side the default billing uses right now: API when billing is API first, or while the fallback covers an exhausted subscription |
+| `billing` | Claude shows | Cursor shows |
+|---|---|---|
+| `subscription` (default) | the plan windows | Total + Auto (the plan pool) |
+| `api` | the API-credit row only (blocked once the monthly budget is spent) | the API pool (named models) only |
+| `both` | plan windows plus the API-credit row | all three windows |
+| `current` | whichever side the default billing uses right now: API when billing is API first, or while the fallback covers an exhausted subscription | the pool the default Cursor model spends: Auto/Composer → plan, a named model → API |
+
+Cursor has no billing order to set (no "Bill first" row): both pools belong to
+the Cursor plan, and a spent API pool never marks the account blocked because
+Cursor keeps serving from bonus usage. A new agent gets the same views by
+registering its provider with `usage.BillingSides(api_windows=…, current=…)`.
 
 `current` follows the install default, not a chat's own Billing pin. The old
 `api_credit: true` flag reads as `both`.
+
+Claude's API row is the cost of API-billed Claude Code turns recorded by this
+Cuttle installation in the local calendar month, not the organization's credit
+balance or total Anthropic spend. With no monthly budget it shows dollars spent
+without a percentage bar. With one (Settings → Agents → Billing) it shows a bar
+and "$X left of $B" (or "over the budget"); the budget is whatever the user
+configures, e.g. their Console balance, and only stops API turns when "Stop at
+budget" is on. The detail panel links to the Claude Console billing
+page for the actual balance and shows the last observed API credit signal:
+unknown until an API turn succeeds or reports a low credit balance, then OK or
+out of credit with a timestamp. This is a past observation, not a live balance;
+the next successful API turn clears an out-of-credit signal. An unrelated API
+error does not change it. Anthropic documents [usage and cost reports](https://platform.claude.com/docs/en/manage-claude/usage-cost-api),
+but does not document a remaining prepaid balance endpoint.
 
 ```bash
 PYTHONPATH=src .venv/bin/python -m api.gizmos create usage_meter --agent claude --billing api --id claude-api

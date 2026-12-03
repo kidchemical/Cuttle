@@ -7,6 +7,7 @@ argument but 2 were given" on the host's own worker).
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -44,26 +45,37 @@ def test_every_reloaded_module_comes_after_what_it_imports_at_load():
 
 def test_execution_modules_reload_what_they_import():
     reloaded = set(RELOAD_ORDER)
-    for name in ("executor", "adapters/comfyui"):
-        missing = {d for d in _deps(PKG / f"{name}.py")
+    packs_dir = PKG.parents[1] / "mesh_packs"
+    for path in (PKG / "executor.py", PKG / "adapters" / "command.py",
+                 packs_dir / "comfyui" / "adapter.py", packs_dir / "blender" / "render.py"):
+        missing = {d for d in _deps(path)
                    if d.rsplit(".", 1)[-1] not in {"store", "routes", "auth", "client", "worker_loop"}} - reloaded
-        assert not missing, f"{name} imports modules the reload skips: {sorted(missing)}"
+        assert not missing, f"{path.name} imports modules the reload skips: {sorted(missing)}"
+
+
+def test_enabled_packs_reload_after_the_executor_they_import(monkeypatch):
+    from api.device_workers import packs
+
+    monkeypatch.setenv("CUTTLE_MESH_PACKS", "comfyui")
+    assert "mesh_packs.comfyui.adapter" in packs.reload_modules()
+    assert RELOAD_ORDER.index("api.device_workers.executor") < RELOAD_ORDER.index("api.device_workers.adapters")
 
 
 def test_a_reload_leaves_the_executor_calling_the_current_admission():
     code = (
         "from api.device_workers import executor, admission, capabilities\n"
-        "from api.device_workers.adapters import comfyui\n"
+        "import mesh_packs.comfyui.adapter\n"
         "admission.requested = lambda requirements: {}  # the pre-update code still in memory\n"
         "result = capabilities.reload_device_workers_modules()\n"
         "assert result['ok'], result\n"
         "from api.device_workers.admission import requested  # what execute_job imports at call time\n"
         "assert requested({'resources': {'ram_mb': 1}}, 'w') == {'ram_mb': 1}\n"
-        "import api.device_workers.executor as ex, api.device_workers.adapters.comfyui as cf\n"
+        "import api.device_workers.executor as ex, mesh_packs.comfyui.adapter as cf\n"
         "assert cf.JobExecError is ex.JobExecError\n"
         "print('ok')\n"
     )
     src = Path(__file__).resolve().parents[2]
+    env = {**os.environ, "CUTTLE_MESH_PACKS": "comfyui"}
     done = subprocess.run([sys.executable, "-c", code], cwd=src, capture_output=True, text=True, timeout=120,
-                          encoding="utf-8", errors="replace")
+                          encoding="utf-8", errors="replace", env=env)
     assert done.returncode == 0 and "ok" in done.stdout, done.stderr[-2000:]

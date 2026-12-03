@@ -954,7 +954,7 @@ function applyLoaded(data) {
         agent_id: cfg.provider ? cfg.provider.agent_id : '',
         agent_model: cfg.provider ? cfg.provider.agent_model : '',
         default_target: cfg.default_target || { agent: 'cursor', model: 'auto' },
-        escalation_target: cfg.escalation_target || { agent: 'cursor', model: 'grok-4.6' },
+        escalation_target: cfg.escalation_target || { agent: 'codex', model: '' },
         fallbacks: (cfg.fallbacks && cfg.fallbacks.ordered) || [],
     };
     state.useCases = data.use_cases || [];

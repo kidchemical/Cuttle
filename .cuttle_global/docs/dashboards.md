@@ -5,7 +5,7 @@ Global page for tracked landscapes (rail: **Dashboards**). First live tile is **
 ## User UI
 
 - `/dashboards_page.html` — catalog
-- `/dashboards_page.html?d=model-benchmarks` — 3D Plotly landscape (turntable or Unity-style free cam), source selector, chip filters, optional sweet-spot zone
+- `/dashboards_page.html?d=model-benchmarks` — 3D Plotly landscape (turntable or WASD free cam), source selector, chip filters, optional sweet-spot zone
 
 Model Benchmarks supports DeepSWE, SWE-bench Verified, and Aider Polyglot. The Aggregate view groups identical model names and averages each model's best listed score per available benchmark with equal weight. Its chart shows benchmark count, mean score, and cross-benchmark score spread. This is a rough summary across different tasks and harnesses, not a controlled ranking. Cost and duration are only populated where a source reports them.
 

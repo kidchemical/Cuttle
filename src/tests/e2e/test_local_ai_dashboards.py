@@ -9,8 +9,9 @@ from .test_shared_diff_modal import browser, static_server  # noqa: F401
 
 def _payload(dash_id):
     from api.dashboards.local_ai import dashboard
+    from tests.dashboards.local_ai_fixtures import BUILDS
 
-    return dashboard(dash_id)
+    return dashboard(dash_id, BUILDS if dash_id == "local-ai-builds" else None)
 
 
 def test_local_hardware_dashboard_filters_sorts_and_exposes_rank_as_a_3d_axis(browser, static_server):

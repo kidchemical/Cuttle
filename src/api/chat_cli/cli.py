@@ -594,7 +594,9 @@ def cmd_operation(args: argparse.Namespace) -> int:
                 agent=args.agent, forbidden_paths=args.forbid_paths,
                 on_violation=args.on_violation,
                 checkpoints=json.loads(args.checkpoints) if args.checkpoints else None,
-                involve_user=args.involve, nudge=args.nudge, system=args.system, **kwargs)
+                involve_user=args.involve, nudge=args.nudge, system=args.system,
+                task_ids=None if args.all_tasks or args.tasks is None else
+                    [t for t in args.tasks.split(',') if t.strip()], **kwargs)
     if verb in ('supervise', 'edit-operation'):
         _focus_notice(args, payload)
     _emit_text_once(payload, as_json=args.json,
@@ -787,13 +789,16 @@ def build_parser() -> argparse.ArgumentParser:
                             help='When the supervisor involves the user')
             op.add_argument('--nudge', choices=('agent', 'template'), default=None,
                             help='template: the host sends an idle chat its next open Tasks item (no supervisor turn)')
-            op.add_argument('--system', default=None, help="System care, comma-separated: processes (list the chat's leftover processes for the supervisor to end), memory (wake it on low machine memory or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off")
+            op.add_argument('--system', default=None, help="System care, comma-separated: processes (job hygiene: leftover processes, the chat's jobs and whether their logs still move, finished jobs, armed timers, mesh jobs), memory (machine resources: RAM, VRAM and disk; wakes it on low memory or disk or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off")
             op.add_argument('--require-branch', default=None)
             op.add_argument('--require-path', default=None)
             op.add_argument('--forbid-branch', action='append', default=None,
                             help='Replaces the forbidden list (repeatable)')
             op.add_argument('--model-tiers', default=None, help='JSON object with worker/expert model guidance')
-            op.add_argument('--checkpoints', default=None, help='JSON event wakes (replaces them; {} = none)')
+            op.add_argument('--checkpoints', default=None,
+                            help='JSON event wakes (replaces them; {} = none). Ids: milestone, tests, repeat_failures, '
+                                 'watched_paths, job_finished, log_stalled ({"minutes":20}), gpu_overlap')
+        if verb in ('supervise', 'edit-operation'):
             op.add_argument('--tasks', default=None,
                             help="Comma-separated Tasks ids to follow ('' = none); lists the chat makes later still count")
             op.add_argument('--all-tasks', action='store_true', help='Follow every Tasks list the chat sees')
@@ -807,7 +812,7 @@ def build_parser() -> argparse.ArgumentParser:
             op.add_argument('--nudge', choices=('agent', 'template'), default=None,
                             help='template: the host sends an idle chat its next open Tasks item (no supervisor turn). Default: the Supervision app setting (agent out of the box)')
             op.add_argument('--system', default=None,
-                            help="System care, comma-separated: processes (list the chat's leftover processes for the supervisor to end), memory (wake it on low machine memory or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off (default: the Supervision app setting, processes out of the box)")
+                            help="System care, comma-separated: processes (job hygiene: leftover processes, the chat's jobs and whether their logs still move, finished jobs, armed timers, mesh jobs), memory (machine resources: RAM, VRAM and disk; wakes it on low memory or disk or an OOM kill), display (keep the display awake while the chat works and report it off); none turns all off (default: the Supervision app setting, processes out of the box)")
             op.add_argument('--require-branch', default='')
             op.add_argument('--require-path', default='')
             op.add_argument('--forbid-branch', action='append', default=[])
@@ -822,7 +827,9 @@ def build_parser() -> argparse.ArgumentParser:
             op.add_argument('--checkpoints', default='',
                             help='JSON: event wakes, e.g. {"milestone":{"do":["wake"]},"tests":{"when":"pass",'
                                  '"do":["supervisor:reviewer"]},"repeat_failures":{"n":3},'
-                                 '"watched_paths":{"regex":"^api/","do":["stop","wake"]}}')
+                                 '"watched_paths":{"regex":"^api/","do":["stop","wake"]},"job_finished":{},'
+                                 '"log_stalled":{"minutes":20},"gpu_overlap":{}}. Omitted: milestone, repeat_failures, '
+                                 'job_finished, log_stalled and gpu_overlap; {} = none')
         op.set_defaults(func=cmd_operation)
 
     return p

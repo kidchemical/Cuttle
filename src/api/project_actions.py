@@ -96,14 +96,16 @@ def _actions_dirs_for_project(
         if primary.is_dir():
             seen.add(key)
             out.append((primary, owner_r))
-        nested_personal = owner_r / "source" / ".cuttle" / "personal" / "actions"
-        if nested_personal.is_dir():
-            out.append((nested_personal, owner_r))
-        nested = owner_r / "source" / ".cuttle" / "actions"
-        if nested.is_dir():
-            # Owning root for Unity-style nested .cuttle is still the project root.
-            seen.add(key + "::source")
-            out.append((nested, owner_r))
+        # A repo nested under the registered folder: its .cuttle belongs to the project root.
+        from api.agent_harness.cwd import nested_git_roots
+        for repo in nested_git_roots(owner_r):
+            nested_personal = repo / ".cuttle" / "personal" / "actions"
+            if nested_personal.is_dir():
+                out.append((nested_personal, owner_r))
+            nested = repo / ".cuttle" / "actions"
+            if nested.is_dir():
+                seen.add(f"{key}::{repo.name}")
+                out.append((nested, owner_r))
         if not include_global or not (owner_r / ".cuttle_global").is_dir():
             return
         # The shared layer's install-local overlay lives in the per-user home.
@@ -239,7 +241,7 @@ def list_project_actions(
             else:
                 parts = actions_dir.relative_to(owner_root).parts
                 scope = "global" if ".cuttle_global" in parts else "project"
-                if scope == "project" and "source" in parts:
+                if scope == "project" and parts and parts[0] != ".cuttle":
                     scope += "-nested"
                 if "personal" in parts:
                     scope += "-personal"

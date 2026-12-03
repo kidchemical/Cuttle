@@ -292,112 +292,9 @@ HARDWARE = [
 ]
 
 
-def _part(role: str, name: str, url: str, note: str = "") -> Dict[str, str]:
-    return {"role": role, "name": name, "url": url, "note": note}
-
-
-_R9700_LISTING = "https://www.newegg.com/p/N82E16859991069"
-_ARC_LISTING = "https://www.newegg.com/p/N82E16859991068"
-_RTX5000_LISTING = "https://www.newegg.com/p/N82E16889850012"
-_RTX4500_LISTING = "https://www.newegg.com/p/N82E16889850015"
-
-BUILDS = [
-    {
-        "id": "mac-studio-m5-ultra-256", "name": "Mac Studio M5 Ultra · 256GB / 2TB", "vendor": "Apple",
-        "approach": "quiet unified-memory appliance", "availability": "Orderable at Apple; delivery depends on location",
-        "verified_at": RESEARCHED_AT, "price_usd": 10319, "price_basis": "Apple education-store listed 256GB / 2TB configuration; consumer price may differ",
-        "memory_gb": 256, "single_device_memory_gb": 256, "typical_draw_w": None, "measured_tps": None,
-        "model_fit": "Large quantized models can use unified memory; reserve capacity for macOS and KV cache.",
-        "unification": "Network/distributed only — no automatic pooled memory across Macs.",
-        "cost_score": 58, "efficiency_score": 92, "capacity_score": 94, "speed_score": 75, "compatibility_score": 74,
-        "listing": _src("Apple order page", "https://www.apple.com/us-edu/shop/buy-mac/mac-studio/m5-ultra-chip-36-core-cpu-80-core-gpu-256gb-memory-2tb-storage"),
-        "parts": [
-            _part("System", "Mac Studio M5 Ultra", "https://www.apple.com/shop/buy-mac/mac-studio"),
-            _part("CPU / GPU", "M5 Ultra · 36-core CPU / 80-core GPU", "https://www.apple.com/mac-studio/specs/"),
-            _part("Unified memory", "256GB unified memory", "https://www.apple.com/mac-studio/specs/"),
-            _part("Storage", "2TB SSD", "https://www.apple.com/mac-studio/specs/"),
-            _part("Power / enclosure", "Integrated Mac Studio enclosure and power supply", "https://www.apple.com/mac-studio/specs/"),
-        ],
-    },
-    {
-        "id": "abs-rtx-pro-4500", "name": "ABS Zaurion · RTX PRO 4500", "vendor": "ABS / Newegg",
-        "approach": "single-GPU CUDA workstation", "availability": "Add to cart / build-to-order at last check",
-        "verified_at": RESEARCHED_AT, "price_usd": 10599, "price_basis": "live Newegg listing price; tax and configuration can change",
-        "memory_gb": 32, "single_device_memory_gb": 32, "typical_draw_w": None, "measured_tps": None,
-        "model_fit": "A practical CUDA path for roughly 24–32B Q4 models; use CPU offload for larger models.",
-        "unification": "Single GPU; later expansion is PCIe/software-specific.",
-        "cost_score": 50, "efficiency_score": 75, "capacity_score": 70, "speed_score": 82, "compatibility_score": 100,
-        "listing": _src("Newegg configuration and listing", _RTX4500_LISTING),
-        "parts": [
-            _part("GPU", "NVIDIA RTX PRO 4500 Blackwell · 32GB", _RTX4500_LISTING, "Seller configuration"),
-            _part("CPU", "AMD Ryzen 9 9950X3D", _RTX4500_LISTING, "Seller configuration"),
-            _part("Motherboard", "AM5 motherboard (exact model not published by seller)", _RTX4500_LISTING, "Confirm with seller before purchase"),
-            _part("Memory", "64GB ECC DDR5", _RTX4500_LISTING, "Seller configuration"),
-            _part("Storage", "2 × 2TB NVMe SSD", _RTX4500_LISTING, "Seller configuration"),
-            _part("Power supply", "1000W 80 Plus Platinum", _RTX4500_LISTING, "Seller configuration"),
-            _part("Case", "Mid-tower workstation", _RTX4500_LISTING, "Seller configuration"),
-        ],
-    },
-    {
-        "id": "abs-3x-r9700", "name": "ABS Zaurion Ruby · 3× Radeon AI PRO R9700", "vendor": "ABS / Newegg",
-        "approach": "ROCm multi-GPU workstation", "availability": "Add to cart / build-to-order at last check",
-        "verified_at": RESEARCHED_AT, "price_usd": 18599, "price_basis": "live Newegg listing price; page has shown promotional variation",
-        "memory_gb": 96, "single_device_memory_gb": 32, "typical_draw_w": None, "measured_tps": None,
-        "model_fit": "70B-class Q4 is the seller's stated target; ensure the chosen ROCm runtime can shard the exact model.",
-        "unification": "96GB aggregate across three 32GB GPUs; software model parallelism, not one physical pool.",
-        "cost_score": 62, "efficiency_score": 70, "capacity_score": 93, "speed_score": 75, "compatibility_score": 72,
-        "listing": _src("Newegg configuration and listing", _R9700_LISTING),
-        "parts": [
-            _part("GPU", "3 × AMD Radeon AI PRO R9700 · 3 × 32GB GDDR6", _R9700_LISTING, "Seller configuration"),
-            _part("CPU", "AMD Ryzen Threadripper PRO 9965WX · 24 cores", _R9700_LISTING),
-            _part("Motherboard", "Gigabyte MH53-G40", _R9700_LISTING),
-            _part("Memory", "128GB ECC registered DDR5", _R9700_LISTING),
-            _part("OS storage", "2TB M.2 NVMe SSD", _R9700_LISTING),
-            _part("Data storage", "2TB M.2 NVMe SSD", _R9700_LISTING),
-            _part("Power supply", "Single 2000W ATX 80 Plus Gold", _R9700_LISTING),
-            _part("Barebone / case", "Gigabyte W773-H5D-AA01 GPU workstation", _R9700_LISTING),
-        ],
-    },
-    {
-        "id": "abs-3x-arc-pro-b70", "name": "ABS Zaurion · 3× Intel Arc Pro B70", "vendor": "ABS / Newegg",
-        "approach": "lower-cost multi-GPU workstation", "availability": "Add to cart / build-to-order at last check",
-        "verified_at": RESEARCHED_AT, "price_usd": 13999, "price_basis": "live Newegg listing price at research time",
-        "memory_gb": 96, "single_device_memory_gb": 32, "typical_draw_w": None, "measured_tps": None,
-        "model_fit": "Potential 70B-class Q4 capacity only when the selected Intel stack supports tensor/model parallelism.",
-        "unification": "96GB aggregate across PCIe devices; software model splitting required.",
-        "cost_score": 75, "efficiency_score": 80, "capacity_score": 93, "speed_score": 57, "compatibility_score": 50,
-        "listing": _src("Newegg configuration and listing", _ARC_LISTING),
-        "parts": [
-            _part("GPU", "3 × Intel Arc Pro B70 · 3 × 32GB", _ARC_LISTING, "Seller configuration"),
-            _part("CPU", "AMD Ryzen Threadripper PRO 9965WX · 24 cores", _ARC_LISTING),
-            _part("Motherboard", "WRX90 workstation board (exact model confirm with seller)", _ARC_LISTING),
-            _part("Memory", "128GB ECC registered DDR5", _ARC_LISTING),
-            _part("Storage", "2 × 2TB M.2 NVMe SSD", _ARC_LISTING),
-            _part("Power supply", "2000W 80 Plus Gold", _ARC_LISTING),
-            _part("Case", "GPU workstation tower", _ARC_LISTING),
-        ],
-    },
-    {
-        "id": "abs-2x-rtx-pro-5000", "name": "ABS Zaurion · 2× RTX PRO 5000 Blackwell", "vendor": "ABS / Newegg",
-        "approach": "high-memory CUDA workstation", "availability": "Add to cart / build-to-order at last check",
-        "verified_at": RESEARCHED_AT, "price_usd": 37599, "price_basis": "live Newegg listing price at research time",
-        "memory_gb": 144, "single_device_memory_gb": 72, "typical_draw_w": None, "measured_tps": None,
-        "model_fit": "One 72GB card can accommodate many 70B Q4 configurations; use supported sharding for larger models.",
-        "unification": "144GB aggregate over PCIe; no automatic unified VRAM pool.",
-        "cost_score": 30, "efficiency_score": 79, "capacity_score": 100, "speed_score": 91, "compatibility_score": 100,
-        "listing": _src("Newegg configuration and listing", _RTX5000_LISTING),
-        "parts": [
-            _part("GPU", "2 × NVIDIA RTX PRO 5000 Blackwell · 2 × 72GB", _RTX5000_LISTING, "Seller configuration"),
-            _part("CPU", "Intel Xeon W9-3575X · 44 cores", _RTX5000_LISTING),
-            _part("Motherboard", "Gigabyte MW83-RP0", _RTX5000_LISTING),
-            _part("Memory", "128GB ECC registered DDR5 RDIMM", _RTX5000_LISTING),
-            _part("OS storage", "2TB NVMe M.2", _RTX5000_LISTING),
-            _part("Data storage", "4TB NVMe M.2", _RTX5000_LISTING),
-            _part("Power supply", "2000W 80 Plus Gold", _RTX5000_LISTING),
-            _part("Barebone / case", "Gigabyte W773-W80 workstation", _RTX5000_LISTING),
-        ],
-    },
-]
+# Purchasable builds are a personal shopping snapshot, not shipped data: rows come
+# from ``<home>/personal/dashboards/local-ai-builds.json`` (``api.dashboards.service``).
+BUILDS: list = []
 
 
 _CONFIGS = {
@@ -454,10 +351,12 @@ def _filters(rows: list[Dict[str, Any]], fields: tuple[str, ...]) -> Dict[str, l
     }
 
 
-def dashboard(dash_id: str) -> Dict[str, Any]:
-    """Return the versioned contract consumed by the local-AI dashboard owner."""
+def dashboard(dash_id: str, rows: Iterable[Dict[str, Any]] | None = None) -> Dict[str, Any]:
+    """Return the versioned contract consumed by the local-AI dashboard owner.
+
+    ``rows`` replaces the shipped rows (an install-local data file)."""
     config = _CONFIGS[dash_id]
-    rows = _rank(deepcopy(config["rows"]), config["weights"])
+    rows = _rank(deepcopy(list(config["rows"] if rows is None else rows)), config["weights"])
     return {
         "success": True,
         "id": dash_id,

@@ -1,0 +1,82 @@
+/* ================================================================
+   On/off switch: <input type="checkbox" role="switch">
+
+   One look for every on/off setting in pages, panels and popovers, so a
+   checkbox becomes a switch by adding role="switch" (its change handlers and
+   `.checked` writes keep working, and screen readers announce a switch).
+
+   Switch = one setting that is on or off. Plain checkbox = picking items
+   from a list (files to commit, form answers), marking something done, or a
+   one-off dialog option (show password, remember this choice).
+
+   Same pill as .toggle-switch (page_controls.css). Attribute specificity
+   (0,2,1) beats the shared checkbox skin's :where() and page label rules.
+   ================================================================ */
+
+input[type='checkbox'][role='switch'] {
+    --switch-off: color-mix(in srgb, var(--popup-text, var(--text-primary, #e2e8f0)) 16%, transparent);
+    --switch-on: var(--accent-color, var(--popup-accent, #8B5CF6));
+    --switch-knob: color-mix(in srgb, var(--popup-text, var(--text-primary, #e2e8f0)) 80%, transparent);
+    --switch-knob-on: var(--text-inverse, #fff);
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    box-sizing: border-box;
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 26px;
+    margin: 0 10px 0 0;
+    padding: 0;
+    vertical-align: middle;
+    border: 0;
+    border-radius: 999px;
+    background: var(--switch-off);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e2e8f0) 6%, transparent);
+    cursor: pointer;
+    transition: background var(--dur-base, .2s) ease;
+}
+input[type='checkbox'][role='switch']::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--switch-knob);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+    transform: none;
+    transition: transform var(--dur-slow, .3s) var(--ease-spring, ease), background var(--dur-base, .2s) ease;
+}
+input[type='checkbox'][role='switch']:checked {
+    background: var(--switch-on);
+    border-color: transparent;
+    box-shadow: none;
+}
+/* Restated in full: the shared checkbox tick (page_controls.css,
+   :checked::after) has the same specificity as the base knob rule. */
+input[type='checkbox'][role='switch']:checked::after {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border: 0;
+    border-radius: 50%;
+    transform: translateX(18px);
+    background: var(--switch-knob-on);
+}
+input[type='checkbox'][role='switch']:hover:not(:disabled) { filter: brightness(1.08); }
+input[type='checkbox'][role='switch']:focus-visible {
+    outline: 2px solid var(--switch-on);
+    outline-offset: 3px;
+}
+input[type='checkbox'][role='switch']:disabled { opacity: .5; cursor: not-allowed; }
+/* Popovers and modals draw on the popup palette. */
+:is(.chat-popover, .auth-modal) input[type='checkbox'][role='switch'] {
+    --switch-off: color-mix(in srgb, var(--popup-text) 16%, var(--popup-bg));
+    --switch-on: var(--popup-accent);
+    --switch-knob: var(--popup-text);
+    --switch-knob-on: var(--popup-on-accent);
+}

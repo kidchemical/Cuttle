@@ -35,13 +35,13 @@ action_forms_bp = Blueprint("action_forms", __name__, url_prefix="/api")
 
 @action_forms_bp.route('/action-form/followup-message', methods=['POST'])
 def api_action_form_followup_message():
-    """Persist a programmatic follow-up action form (e.g. Discord confirm after Steam)."""
+    """Persist a programmatic follow-up action form (e.g. a Discord confirm after a job finishes)."""
     try:
         data = request.get_json(silent=True) or {}
         spec = data.get('spec')
         if not isinstance(spec, dict):
             return jsonify({'success': False, 'error': 'missing spec'}), 400
-        preface = str(data.get('preface') or 'Steam upload succeeded.').strip()
+        preface = str(data.get('preface') or 'The job finished.').strip()
         session_id = data.get('session_id') or data.get('session')
         if session_id is not None:
             session_id = str(session_id).strip()

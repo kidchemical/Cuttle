@@ -114,6 +114,7 @@ def parse_child(raw: Any, *, index: int = 0) -> ChildSpec:
         tier=tier[:60],
         task=task,
         node=str(raw.get("node") or "").strip()[:120],
+        project=str(raw.get("project") or "").strip(),
     )
 
 

@@ -38,6 +38,9 @@ Cuttle harness agents (Cursor `agent -p`, etc.) are **one-shot** CLI runs per tu
   outlive this turn. Use `--wait` when the parent reply needs their results.
 - If a subagent fails, do the work yourself before answering.
 - Do **not** sit in a wait loop for long OS jobs.
+- A necessary short file or condition wait must have its own finite deadline
+  (for example, shell `timeout` around the loop) and report timeout as failure.
+  A tool's timeout alone may not survive a background hand-off.
 
 ## Long OS jobs
 
@@ -111,10 +114,17 @@ PYTHONPATH=src .venv/bin/python -m api.job_watch watch-unit --unit ep-build-linu
   vendor's reset; if the agent you are running on *is* that agent, it is wrong.
 - Rule of thumb: if the work outlives your turn on purpose, it needs `watch-unit`.
   Never finish a turn with "I'll check back later" for detached work.
+- `systemd-run` does not inherit the chat markers automatically. Pass
+  `--setenv=CUTTLE_CHAT_SESSION_ID="$CUTTLE_CHAT_SESSION_ID"` and
+  `--setenv=CUTTLE_AGENT_RUN_ID="$CUTTLE_AGENT_RUN_ID"` so its process tree
+  is attributable. A process inside a unit that has a `watch-unit` record is never
+  adopted by the safety net below, so the markers cost no second wake. Register a watch for a job that must finish later. For a
+  helper server needed only during the current task, stop the unit when done;
+  watching a separate client does not watch or stop the server.
 - Safety net, not a substitute: a detached process you left with no watch (`nohup`,
   `setsid`, `&`, a backgrounded `ssh`) is adopted a minute after your turn ends
   (`api.jobs.unwatched`). The chat gets a plain "Background process" card and one resume
-  when it exits, but no steps or progress, and a server that never exits wakes the chat
+  when it and every process it started have exited, but no steps or progress, and a server that never exits wakes the chat
   only when the 72 h watch limit runs out.
 
 Use a human-readable `--label`, not a unit name. For multi-step jobs, have the

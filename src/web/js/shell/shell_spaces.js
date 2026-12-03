@@ -289,6 +289,34 @@
             startSpaceRename(space.id);
         }
 
+        // Ctrl/Cmd+T opens a new space, browser-tab style. Focus usually sits in
+        // a same-origin pane iframe, so each loaded frame gets the listener too.
+        // Plain browsers reserve Ctrl+T for their own tab; Electron delivers it.
+        function onNewSpaceKey(e) {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
+            if (String(e.key || '').toLowerCase() !== 't') return;
+            e.preventDefault();
+            e.stopPropagation();
+            addSpace();
+        }
+
+        function bindNewSpaceKey(targetWin) {
+            try {
+                if (!targetWin || targetWin.__cuttleNewSpaceKeyBound === 1) return;
+                targetWin.__cuttleNewSpaceKeyBound = 1;
+                targetWin.addEventListener('keydown', onNewSpaceKey, true);
+            } catch (_) {}
+        }
+
+        function setupNewSpaceKey() {
+            bindNewSpaceKey(win);
+            doc.querySelectorAll('iframe').forEach((fr) => bindNewSpaceKey(fr.contentWindow));
+            // Iframe load events do not bubble but do reach capture listeners.
+            doc.addEventListener('load', (e) => {
+                if (e.target && e.target.tagName === 'IFRAME') bindNewSpaceKey(e.target.contentWindow);
+            }, true);
+        }
+
         function closeSpace(id) {
             const plan = CuttleSpaces.planSpaceClose(spacesState, id);
             if (!plan.ok) return;
@@ -1386,12 +1414,13 @@
                 : CuttleSpaces.getSpaceById(spacesState, target.id);
         }
 
-        function catalogSettingOptions(list) {
+        function catalogSettingOptions(list, labels) {
+            const named = labels || {};
             return (list || []).map((item) => {
                 if (item == null) return null;
                 if (typeof item === 'string' || typeof item === 'number') {
                     const value = String(item);
-                    return { modelId: value, label: value };
+                    return { modelId: value, label: String(named[value] || value) };
                 }
                 const value = item.id || item.modelId || item.value;
                 if (value == null || String(value) === '') return null;
@@ -1490,7 +1519,7 @@
             const row = (overrideCatalog.agents || []).find((a) => String((a && a.id) || '').toLowerCase() === id);
             if (!row) return null;
             const live = () => ((overrideRecord(overrideTarget) || {}).agentOverride || {});
-            const modelItems = catalogSettingOptions(row.models);
+            const modelItems = catalogSettingOptions(row.models, row.model_labels);
             const effortItems = catalogSettingOptions(row.efforts);
             const spec = {};
             if (modelItems.length) {
@@ -2014,6 +2043,7 @@
             if (!hostEl) return;
             persistSpacesState();
             renderSpaceTabs();
+            setupNewSpaceKey();
 
             setupTabOverflow(hostEl);
             hostEl.addEventListener('pointerdown', () => { stripPressed = true; }, true);

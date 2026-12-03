@@ -86,9 +86,9 @@
                       ? '<label><span>Readout</span><select data-field="metric">' + options(usageMetrics(), cfg.metric || 'auto', m => m, metricLabel) + '</select></label>'
                       : '')
                   + '<label><span>Window</span><select data-field="window">' + options(windowChoices(g), cfg.window || 'tightest', w => w.id, w => w.label) + '</select></label>'
-                  + (cfg.agent === 'claude'
+                  + (M.agentHasBilling(usageAgents(), cfg.agent)
                       ? '<label><span>Billing</span><select data-field="billing">'
-                        + options(M.BILLING_VIEWS, M.claudeBilling(cfg), v => v, v => M.BILLING_LABELS[v]) + '</select></label>'
+                        + options(M.BILLING_VIEWS, M.claudeBilling(cfg), v => v, v => M.billingLabel(v, data && data.billing)) + '</select></label>'
                       : '')
                 : '';
             return '<article class="gizmo-item" data-gizmo-item="' + esc(g.id) + '">'

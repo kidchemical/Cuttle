@@ -252,6 +252,24 @@ def test_a_running_subagent_child_lights_its_parent_chat(sources):
     assert [r["background"] for r in rows] == [True, False, False]
 
 
+def test_an_auto_compacting_chat_is_not_history_background(sources):
+    """CH-002922: compaction must not hide the unread (green) dot behind any spinner."""
+    from api import chat_delivery, chat_live_status
+
+    assert chat_delivery.try_begin("9", background=True)
+    chat_live_status.set_live_status("9", "Auto-compacting…", background=True)
+    try:
+        assert "9" not in work_tree.background_session_ids()
+        rows = [{"id": 9, "generating": False}]
+        work_tree.mark_background(rows)
+        assert rows[0]["background"] is False
+        assert "9" in chat_delivery.busy_session_ids(background=True)
+        assert "9" not in chat_delivery.busy_session_ids()
+    finally:
+        chat_delivery.end("9", publish=False)
+        chat_live_status.clear_live_status("9")
+
+
 def test_subagent_parents_and_owned_work_both_count(sources):
     sources["forest"] = {"5": {"roots": [node(50, "5")], "process_count": 1, "detached_count": 0,
                                "spawned_by": {}}}

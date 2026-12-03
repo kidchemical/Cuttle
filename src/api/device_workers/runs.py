@@ -23,10 +23,10 @@ keep waiting, or cancel. ``workers.run-decide`` applies the pick (:func:`decide`
 
 Spec::
 
-    {"title": "Hunyuan drafts", "resume_message": "…",
-     "jobs": [{"type": "comfyui_prompt", "label": "nacre", "template": "hunyuan-shape",
+    {"title": "Image drafts", "resume_message": "…",
+     "jobs": [{"type": "<job type>", "label": "draft-1", "template": "draft",
                "params": {...}, "requirements": {"resources": {"ram_mb": 9000, "vram_mb": 7000,
-                                                               "service": "comfyui"}}}]}
+                                                               "service": "<service>"}}}]}
 """
 
 from __future__ import annotations
@@ -146,7 +146,7 @@ def _worker_fit(worker: Dict[str, Any], jobs: List[Dict[str, Any]], held: List[D
     fits, reasons = 0, []
     for job in jobs:
         if not _requirements_met(job["requirements"], caps):
-            reasons.append("missing capability")
+            reasons.append(_missing(job["requirements"], caps))
             continue
         reservation, reason = admit(requested(job["requirements"], worker["worker_id"]), worker.get("load") or {}, held,
                                     telemetry_age=age)
@@ -156,6 +156,86 @@ def _worker_fit(worker: Dict[str, Any], jobs: List[Dict[str, Any]], held: List[D
             fits += 1
     return {"worker_id": worker["worker_id"], "hostname": worker.get("hostname") or "",
             "fits_now": fits, "reasons": sorted(set(reasons))[:3]}
+
+
+CANT = "can't run: "
+
+
+def _cant_run(fit: Dict[str, Any]) -> bool:
+    """Every job is refused for a capability (not for room): this machine can never take the run."""
+    return bool(fit["reasons"]) and all(r.startswith(CANT) for r in fit["reasons"])
+
+
+def _cant_status(reason: str) -> str:
+    """A tile's few words for a capability refusal (the full reason is in its details)."""
+    why = reason[len(CANT):]
+    if "too old" in why:
+        return "Needs a Cuttle update"
+    if "may not run work" in why:
+        return "Agent work is off"
+    if why.endswith(" is not installed"):
+        return f"No {why[:-len(' is not installed')]} here"[:40]
+    return "Can't run this"
+
+
+def _missing(reqs: Dict[str, Any], caps: Dict[str, Any]) -> str:
+    """Why a worker lacks what a job needs, in words for its tile."""
+    from api.device_workers.store import _requirements_met
+
+    for key, needed in (reqs or {}).items():
+        if key == "resources" or _requirements_met({key: needed}, caps):
+            continue
+        if key == "agent_commands":
+            if "agent_commands" not in caps:
+                return CANT + "its Cuttle is too old for agent commands (update it)"
+            return CANT + "agents may not run work here (device_workers.agent_exec.enabled is off)"
+        if key.startswith("program_"):
+            return CANT + f"{key[len('program_'):]} is not installed"
+        return CANT + f"needs {key}"
+    return CANT + "missing capability"
+
+
+def _machine(worker: Dict[str, Any], *, fit: Optional[Dict[str, Any]] = None, held: int = 0,
+             eta_s: Optional[float] = None, option: str = "") -> Dict[str, Any]:
+    """One placement tile: a word of status, RAM/VRAM in use, time to finish there, and one detail line.
+
+    ``fit`` None means offline: its last telemetry is stale, so no meters."""
+    if fit is None:
+        age = time.time() - float(worker.get("last_seen") or time.time())
+        ago = f"{int(age // 86400)} days" if age >= 2 * 86400 else _fmt_seconds(age)
+        return {"name": worker.get("hostname") or worker["worker_id"], "state": "offline", "status": "Offline",
+                "detail": f"last seen {ago} ago", "option": ""}
+    load = worker.get("load") or {}
+    gpus = [g for g in load.get("gpus") or [] if isinstance(g, dict)]
+    gpu = max(gpus, key=lambda g: int(g.get("vram_total_mb") or 0), default={})
+    ram_total = float(load.get("ram_total_gb") or 0) * 1024
+    ram_used = (ram_total - float(load["ram_available_gb"]) * 1024 if load.get("ram_available_gb") is not None
+                else float(load.get("ram_used_gb") or 0) * 1024)
+    apps = [a["name"] for a in load.get("interactive") or [] if isinstance(a, dict) and a.get("name")]
+    if not fit["fits_now"]:
+        state, status = "full", (_cant_status(fit["reasons"][0]) if _cant_run(fit) else "No room now")
+    elif apps:
+        state, status = "using", f"{apps[0]} open"
+    elif held or int(load.get("agent_turns") or 0):
+        state, status = "busy", "Busy"
+    else:
+        state, status = "free", "Free"
+    detail = []
+    if ram_total:
+        detail.append(f"{_gb(ram_total - ram_used)} of {_gb(ram_total)} GB RAM free")
+    if gpu.get("vram_total_mb"):
+        free = int(gpu["vram_total_mb"]) - int(gpu.get("vram_used_mb") or 0)
+        name = str(gpu.get("name") or "GPU").replace("NVIDIA ", "").replace("GeForce ", "")
+        detail.append(f"{name} {_gb(free)} of {_gb(gpu['vram_total_mb'])} GB free")
+    using = [h["name"] for h in load.get("heavy") or [] if isinstance(h, dict) and h.get("kind") != "external"][:2]
+    if using:
+        detail.append("running " + ", ".join(using))
+    if fit["reasons"]:
+        detail.append(fit["reasons"][0])
+    return {"name": worker.get("hostname") or worker["worker_id"], "state": state, "status": status,
+            "ram_used_mb": int(ram_used) if ram_total else None, "ram_total_mb": int(ram_total) or None,
+            "vram_used_mb": gpu.get("vram_used_mb"), "vram_total_mb": gpu.get("vram_total_mb"),
+            "eta_s": eta_s, "detail": " · ".join(detail), "option": option}
 
 
 def _fmt_seconds(sec: Optional[float]) -> str:
@@ -207,25 +287,46 @@ def plan(spec: Dict[str, Any], *, chat_session_id: Any = None) -> Dict[str, Any]
                         "Cuttle asks you again with the alternatives; it never waits silently.")
     if peak_ram or peak_vram:
         lines.append(f"Largest job reserves up to {peak_ram / 1024:.1f} GB RAM, {peak_vram / 1024:.1f} GB VRAM.")
-    lines += history_notes
-    for f in fit:
-        why = f" — {'; '.join(f['reasons'])}" if f["reasons"] else ""
-        lines.append(f"{f['worker_id']}: {f['fits_now']}/{len(jobs)} fit now{why}")
-    lines += _offline(store)
+    lines += history_notes  # each machine's fit and status are its tile (form["machines"])
     params = {"run_id": run_id, "spec_sha256": digest}
-    options = [{"id": "auto", "label": ("Run — any worker as resources free up" if fits_anywhere
+    options = [{"id": "auto", "label": ("Any machine with room" if fits_anywhere
                                          else f"Queue it — ask me again if it hasn't started in {ask_after // 60} min"),
                 "action": "workers.run", "params": {**params, "target": ""}}]
     options += [{"id": f"on-{f['worker_id']}", "label": f"Run on {f['worker_id']} only",
                  "action": "workers.run", "params": {**params, "target": f["worker_id"]}}
-                for f in fit if f["fits_now"] or f["reasons"] != ["missing capability"]]
+                for f in fit if f["fits_now"] or not _cant_run(f)]
     options.append({"id": "not-now", "label": "Don't run it"})
-    form = {"title": f"Approve mesh run — {title}", "mode": "choice", "resume": True,
-            "description": "\n".join(lines), "options": options}
+    option_ids = {o["id"] for o in options}
+    gpu_mb = _gpu_sizes(workers)
+    machines = []
+    for w, f in zip(workers, fit):
+        secs = [metrics.estimate(j, w["worker_id"], gpu_mb)["seconds"] for j in jobs]
+        oid = f"on-{w['worker_id']}"
+        machines.append(_machine(w, fit=f, held=len(_held(store, w["worker_id"])),
+                                 eta_s=None if None in secs else sum(secs),  # type: ignore[arg-type]
+                                 option=oid if oid in option_ids else ""))
+    machines += [_machine(w) for w in store.list_workers(stale_after=float(heartbeat_stale_seconds()))
+                 if not w.get("online")]
+    form = {"title": f"Run: {title}", "mode": "choice", "resume": True,
+            "description": "\n".join(lines), "options": options, "machines": machines}
+    commands = _commands(jobs)
+    if commands:
+        form["commands"] = commands
     return {"success": True, "run_id": run_id, "spec_sha256": digest, "workers": fit,
             "estimate_seconds": total, "per_job_seconds": per_job, "form": form,
             "card": "<cuttle_action_form>\n" + json.dumps(form, ensure_ascii=False, indent=2)
                     + "\n</cuttle_action_form>"}
+
+
+def _commands(jobs: List[Dict[str, Any]]) -> List[str]:
+    """What the card's pick approves for ``command`` jobs: copies and commands (6 lines kept; the rest counted)."""
+    from api.device_workers.adapters import command
+
+    lines = [line for j in jobs if j["type"] == command.TYPE for line in command.display(j["params"])]
+    distinct = list(dict.fromkeys(lines))
+    if len(distinct) > 6:
+        distinct = distinct[:5] + [f"… and {len(distinct) - 5} more commands"]
+    return distinct
 
 
 def _held(store, worker_id: str) -> List[Dict[str, Any]]:
@@ -332,13 +433,34 @@ def decide(run_id: str, *, choice: str) -> Dict[str, Any]:
     return {**out, "run_id": run_id}
 
 
-def submit(run_id: str, *, spec_sha256: str, target: str = "") -> Dict[str, Any]:
-    """Queue an approved run and register its watch; refuses a changed spec."""
+def _resume_message(run_id: str, stored: Dict[str, Any]) -> str:
+    return stored.get("resume_message") or (
+        f"Mesh run {run_id} ({stored['title']}) has finished. Read its watch status for per-job "
+        "results, errors and output files, then continue. Do not resubmit jobs that succeeded.")
+
+
+def watch_card(run_id: str) -> str:
+    """The live card of a submitted run, for the agent to post (``run-status`` prints it)."""
+    from api.job_watch import unit_watch_card
+
+    stored = _load(run_id) or {"title": run_id}
+    return unit_watch_card(run_id, title=f"Mesh run — {stored['title']}",
+                           resume_message=_resume_message(run_id, stored))
+
+
+def submit(run_id: str, *, spec_sha256: str, target: str = "", from_card: bool = True) -> Dict[str, Any]:
+    """Queue an approved run and register its watch; refuses a changed spec.
+
+    ``from_card`` False (an agent running ``run-submit`` itself) is refused for runs
+    with ``command`` jobs: those start only from the user's pick on the card."""
+    from api.device_workers.executor import RUN_ONLY_TYPES
     from api.job_watch import register_unit_watch
 
     stored = _load(run_id)
     if stored is None:
         return {"success": False, "error": f"unknown run {run_id!r} (plan it first)"}
+    if not from_card and any(j["type"] in RUN_ONLY_TYPES for j in stored["jobs"]):
+        return {"success": False, "error": "this run has commands: it starts only from the user's pick on its card"}
     if stored.get("submitted"):
         return {"success": False, "error": "run already submitted", "jobs": stored.get("job_ids")}
     if run_watch.spec_digest(stored) != (spec_sha256 or "").strip():
@@ -353,9 +475,7 @@ def submit(run_id: str, *, spec_sha256: str, target: str = "") -> Dict[str, Any]
             requirements=job["requirements"], target_worker_id=(target or "").strip() or None,
             submitted_by=f"run:{run_id}", priority=job["priority"])
         ids.append(created["id"])
-    resume = stored.get("resume_message") or (
-        f"Mesh run {run_id} ({stored['title']}) has finished. Read its watch status for per-job "
-        "results, errors and output files, then continue. Do not resubmit jobs that succeeded.")
+    resume = _resume_message(run_id, stored)
     watch = register_unit_watch(mesh_jobs=ids, chat_session_id=stored["chat_session_id"], job_id=run_id,
                                 title=f"Mesh run — {stored['title']}", resume_message=resume)
     stored.update({"submitted": time.time(), "job_ids": ids, "target": target})

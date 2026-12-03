@@ -87,7 +87,8 @@ def _fmt_reset(ts: Optional[float]) -> str:
     if not ts:
         return ""
     try:
-        return datetime.fromtimestamp(float(ts)).strftime("%-I:%M %p")
+        at = datetime.fromtimestamp(float(ts))
+        return f"{at.hour % 12 or 12}:{at:%M %p}"  # no %-I on Windows
     except Exception:
         return ""
 
@@ -133,8 +134,10 @@ def parse_claude(data: Dict[str, Any], now: float) -> Account:
         p = _pct(w.get("used_percent"))
         if p is None:
             continue
-        used.append(p)
         parts.append(f"{w.get('label') or 'window'} {p:.0f}%")
+        if w.get("scope"):
+            continue  # caps one model family (weekly Fable), not the account
+        used.append(p)
         if p >= 100 and w.get("reset_at"):
             resets.append(float(w["reset_at"]))
     extra = data.get("extra_usage") or {}
@@ -329,6 +332,10 @@ def target_state(target: ExecutionTarget, accounts: Dict[str, Account], *, low_h
     acc = accounts.get(target.agent)
     if acc is None or acc.error:
         return "unknown", ""
+    # Cached limits describe the previous window after its reset.  Do not
+    # infer available quota from them either: another window may still block.
+    if acc.reset_at and acc.reset_at <= time.time() and (acc.blocked or acc.premium_blocked):
+        return "unknown", "usage window reset; awaiting refresh"
     reset = _fmt_reset(acc.reset_at)
     tail = f", resets {reset}" if reset else ""
     if acc.blocked or (acc.premium_blocked and not is_auto_target(target)):

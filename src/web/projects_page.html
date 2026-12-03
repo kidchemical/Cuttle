@@ -5,7 +5,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/img/apple-touch-icon.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Projects · Cuttle</title>
-<link rel="stylesheet" href="/css/ui_boot.css?v=20261122popupContrast">
+<link rel="stylesheet" href="/css/ui_boot.css?v=20261130switch">
 <script src="/js/shared/ui_boot.js?v=20261120peekSafe"></script>
 <link rel="stylesheet" href="/css/shared_navigation.css?v=20260926lightBg">
 <link rel="stylesheet" href="/css/landing_page.css?v=20261028gpuBg">
@@ -23,7 +23,7 @@
 <header class="projects-header compact-page-title has-actions"><div class="compact-page-heading"><h1>Projects</h1><p>Your workspaces, configuration, and activity.</p></div><div class="actions compact-page-actions"><button id="refresh" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg><span class="desktop-label">Refresh</span></button><button id="add-project" type="button" class="primary" disabled>Add project</button></div></header>
 <p id="notice" role="status" aria-live="polite">Loading projects…</p>
 <div class="projects-layout">
-<aside class="project-sidebar" aria-label="Project list"><div class="sidebar-heading"><strong>Workspaces</strong><label class="check"><input id="show-archived" type="checkbox"> Show archived</label></div><label class="search-label" for="search"><span>Find a project</span><input id="search" type="search" placeholder="Search projects…"></label><div id="project-list"></div></aside>
+<aside class="project-sidebar" aria-label="Project list"><div class="sidebar-heading"><strong>Workspaces</strong><label class="check"><input id="show-archived" type="checkbox" role="switch"> Show archived</label></div><label class="search-label" for="search"><span>Find a project</span><input id="search" type="search" placeholder="Search projects…"></label><div id="project-list"></div></aside>
 <section id="detail" aria-label="Project details"><div class="empty">Select a project to inspect its configuration.</div></section>
 </div>
 </main>

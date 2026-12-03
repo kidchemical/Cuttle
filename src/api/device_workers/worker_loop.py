@@ -116,7 +116,7 @@ def _run_one(
     same pulse, so admission, plans and the run card see this machine as it is
     while the job runs, not as it was when the job was claimed.
 
-    Long jobs (Cycles, Unity/compile shell) exceed the default lease (10m).
+    Long jobs (renders, builds) exceed the default lease (10m).
     Heartbeats carry optional progress so soft idle timeouts and Jobs UI can
     see durable unit advancement.
     """
@@ -354,6 +354,7 @@ def run_remote_worker_loop(
     base_url: Optional[str] = None,
 ) -> None:
     """Sidecar worker: HTTP register/claim against a coordinator Flask."""
+    from api.device_workers import packs
     from api.device_workers.client import DeviceWorkerClient
 
     url = (base_url or coordinator_base_url()).rstrip("/")
@@ -375,7 +376,10 @@ def run_remote_worker_loop(
         try:
             _maybe_reload_stale_code()
             ads = _ads()
-            client.register(_register_payload(client.worker_id, ads))
+            registered = client.register(_register_payload(client.worker_id, ads))
+            if isinstance(registered, dict) and "mesh_packs" in registered:
+                # The Host's enabled mesh packs (api.device_workers.packs); next ads include them.
+                packs.set_announced(registered.get("mesh_packs"))
             caps = _claim_caps(ads)
             jobs = client.claim(limit=1, capabilities=caps)
             _release_ended(client.release, client.release_job)

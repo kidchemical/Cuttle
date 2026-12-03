@@ -28,7 +28,7 @@ def _home():
 def trees(tmp_path, monkeypatch):
     monkeypatch.setenv("CUTTLE_HOME", str(tmp_path / "home"))
     project = tmp_path / "project"
-    project.mkdir()
+    (project / "source" / ".git").mkdir(parents=True)  # the repo nested under the registered folder
     global_root = tmp_path / "install" / ".cuttle_global"
     global_root.mkdir(parents=True)
     monkeypatch.setattr(skills, "GLOBAL_SKILLS_DIR", global_root / "skills")

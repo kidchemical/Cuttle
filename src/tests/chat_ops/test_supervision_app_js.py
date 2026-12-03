@@ -37,6 +37,11 @@ d = S.dialogDefaults({ handle: 'CH-000007', defaults: app },
 assert.deepEqual([d.every, d.agent, d.involveUser], [300, 'cursor', 'questions']);
 assert.deepEqual(d.system, { processes: true, memory: false, display: false });
 assert.deepEqual(S.dialogDefaults({ handle: 'CH-000007' }).system, { processes: true, memory: false, display: false });
+// Machine wake triggers: on for a new dialog; "output stops moving" carries its minutes.
+assert.deepEqual(['job_finished', 'log_stalled', 'gpu_overlap'].map((id) => S.checkpointFields(null)[id].on), [true, true, true]);
+assert.deepEqual(S.checkpointsBody({ log_stalled: { on: true, do: 'wake', minutes: '30' } }).body,
+                 { log_stalled: { do: ['wake'], minutes: 30 } });
+assert.equal(S.checkpointsBody({ log_stalled: { on: true, do: 'wake', minutes: '2' } }).errors.length, 1);
 
 // Defaults form.
 const builtin = { every: 900, involve_user: 'blocked', nudge: 'agent',

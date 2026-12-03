@@ -5,16 +5,17 @@ worker's latest heartbeat ``load`` (``capabilities.collect_capabilities``) and
 the reservations its claimed/running jobs hold. A job declares
 ``requirements.resources``::
 
-    {"ram_mb": 9000, "vram_mb": 7000, "gpu_slots": 1, "service": "comfyui"}
+    {"ram_mb": 9000, "vram_mb": 7000, "gpu_slots": 1, "service": "<name>"}
 
 Headroom is the smaller of the reservation budget (total minus a host reserve,
 minus what the worker's held jobs reserved) and the live free amount, so an app
-the mesh does not own (a Unity Editor, a game, someone's headless Blender
-render) still blocks admission. A person's open Unity Editor or Blender also
-keeps :data:`INTERACTIVE_BURST` free on top, because what it uses now is not
-what it uses when they hit Play or bake. Memory a named ``service`` already
-holds (ComfyUI's cached models) counts as free for jobs that run inside that
-service, because the service reuses or evicts it. A refusal names the
+the mesh does not own (an editor, a game, someone's headless render) still
+blocks admission. An app a person has open also keeps its pack's
+``INTERACTIVE_BURST`` free on top, because what it uses now is not what it uses
+at its next spike. Memory a named ``service`` already holds (a model server's
+cached models) counts as free for jobs that run inside that service, because the
+service reuses or evicts it. Apps and services are known only through enabled
+mesh packs (``api.device_workers.packs``). A refusal names the
 processes using the most memory (``load["heavy"]``).
 """
 
@@ -26,21 +27,18 @@ HOST_RESERVE_MB = 4096  # RAM never reserved: the desktop, Flask, the daemon
 RAM_MARGIN_MB = 1024
 VRAM_MARGIN_MB = 512
 TELEMETRY_STALE_SEC = 60.0
-# Kept free for an open interactive app's next spike (RAM MB, VRAM MB).
-INTERACTIVE_BURST = {"Unity Editor": (3072, 2048), "Blender": (2048, 2048)}
-
-
-# Job types that run inside a long-lived service on the worker.
-SERVICE_JOB_TYPES = {"comfyui_prompt": "comfyui"}
-
-
 def with_service(job_type: str, params: Optional[Dict[str, Any]],
                  requirements: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """``requirements`` with the service a job type runs in, and whether the job can
     start it itself (``params.start_recipe``), so :func:`admit` can refuse a worker
     where the service is not running instead of placing a job that fails on arrival."""
-    service = SERVICE_JOB_TYPES.get(str(job_type or ""))
+    from api.device_workers import adapters, packs
+
+    service = packs.service_job_types().get(str(job_type or ""))
     out = dict(requirements or {})
+    adapter = adapters.get(str(job_type or ""))
+    if adapter is not None and hasattr(adapter, "requirements"):
+        out = adapter.requirements(params or {}, out)
     if not service:
         return out
     resources = dict(out.get("resources") or {}) if isinstance(out.get("resources"), dict) else {}
@@ -105,10 +103,13 @@ def _gb_to_mb(value: Any) -> Optional[int]:
 
 
 def _burst(load: Dict[str, Any]) -> Tuple[int, int, List[str]]:
+    from api.device_workers import packs
+
+    burst = packs.interactive_burst()
     names = [str(a.get("name")) for a in load.get("interactive") or [] if isinstance(a, dict)]
-    ram = sum(INTERACTIVE_BURST.get(n, (0, 0))[0] for n in names)
-    vram = sum(INTERACTIVE_BURST.get(n, (0, 0))[1] for n in names)
-    return ram, vram, [n for n in names if n in INTERACTIVE_BURST]
+    ram = sum(burst.get(n, (0, 0))[0] for n in names)
+    vram = sum(burst.get(n, (0, 0))[1] for n in names)
+    return ram, vram, [n for n in names if n in burst]
 
 
 def _users(load: Dict[str, Any], key: str, service: str) -> str:

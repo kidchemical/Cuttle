@@ -197,13 +197,12 @@ def default_use_cases() -> List[Dict[str, Any]]:
     """Starter table: one block per *kind of work*, plus a catch-all.
 
     The classifier/brain decides the kind of work; this table decides which
-    harness is best at it. Targets use agent defaults (empty model) except
-    Cursor, so a fresh install never names a model it may not have.
+    harness is best at it. Targets use agent defaults (empty model; Cursor's
+    own ``auto``), so a fresh install never names a model it may not have.
     Priorities only order overlapping blocks (smaller = matched first),
     in complexity order: general (10) → everyday coding (20) → deep work (30).
     """
     auto = ("cursor", "auto")
-    grok = ("cursor", "grok-4.6")
     codex = ("codex", "")
     claude = ("claude", "")
     return [
@@ -220,9 +219,9 @@ def default_use_cases() -> List[Dict[str, Any]]:
         _uc("coding-model", "Everyday coding", "Ordinary coding and debugging.",
             20, ["coding", "debugging"], [auto, codex, claude], difficulties=["low", "medium"]),
         _uc("architecture", "Architecture & design", "Design, plans, and cross-cutting restructures.",
-            25, ["architecture"], [grok, codex, claude]),
+            25, ["architecture"], [codex, claude, auto]),
         _uc("frontier-coding", "Deep work", "Broad or ambiguous coding, debugging, or investigation — spend the good model.",
-            30, ["coding", "debugging", "explain"], [grok, codex, claude], difficulties=["high"]),
+            30, ["coding", "debugging", "explain"], [codex, claude, auto], difficulties=["high"]),
         _uc("anything-else", "Anything else", "Catch-all so every turn has a declared lane.",
             90, [], [auto, codex]),
     ]

@@ -983,7 +983,9 @@
             }
             let flight = followupFlights.get(key);
             if (!flight) {
-                const preface = 'Steam upload succeeded. Confirm the Discord note below, or Cancel to skip.';
+                // The job names itself (status JSON ``discord_preface`` or ``label``).
+                const done = String((data && (data.discord_preface || (data.label && data.label + ' finished.'))) || 'The job finished.');
+                const preface = done + ' Confirm the Discord note below, or Cancel to skip.';
                 const fallback = preface + '\n\n<cuttle_action_form>\n' + JSON.stringify(spec) + '\n</cuttle_action_form>';
                 flight = { owner: card, content: fallback, persisted: false,
                            fallbackPainted: false, promise: null };

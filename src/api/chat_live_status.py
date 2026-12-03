@@ -96,6 +96,7 @@ def set_live_status(
     slash_command: Optional[dict] = None,
     followup: Optional[bool] = None,
     message_id: Optional[int] = None,
+    background: bool = False,
 ) -> None:
     """Publish (or refresh) live generation status for all devices watching this session.
 
@@ -103,6 +104,10 @@ def set_live_status(
     (a detached run answering a steer or finishing background work): the
     answer lands as a *new* bubble, so clients must show it even though the
     transcript's last turn already has an assistant reply.
+
+    ``background=True`` marks host maintenance (auto-compact): the open chat
+    shows an inline notice, and history keeps unread (green) instead of a
+    spinner. Not inherited; every refresh passes it.
     """
     keys = live_status_keys(session_id)
     if not keys:
@@ -136,6 +141,7 @@ def set_live_status(
             "followup": bool(followup if followup is not None else prev.get("followup")),
             # The turn's assistant row (api.chat_turn_row): the live bubble's id.
             "message_id": message_id if message_id is not None else prev.get("message_id"),
+            "background": bool(background),
         }
         for k in keys:
             _STORE[k] = entry
@@ -188,8 +194,11 @@ def get_live_status(session_id: Any) -> Dict[str, Any]:
     return {"active": False, "status": None, "updated_at": None, "report_url": None, "query_id": None}
 
 
-def active_live_session_ids() -> List[str]:
-    """Bare session ids with an active live-status entry (for history spinners)."""
+def active_live_session_ids(*, background: bool = False) -> List[str]:
+    """Bare session ids with an active live-status entry (for history spinners).
+
+    ``background=True`` lists the background (maintenance) entries instead.
+    """
     out: List[str] = []
     seen = set()
     now = time.time()
@@ -203,6 +212,8 @@ def active_live_session_ids() -> List[str]:
                 _clear_keys_locked(live_status_keys(bare))
                 continue
             bare = k[len("db_session_") :] if k.startswith("db_session_") else k
+            if bool(entry.get("background")) != background:
+                continue
             if not bare or bare in seen:
                 continue
             seen.add(bare)

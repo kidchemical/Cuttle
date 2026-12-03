@@ -37,11 +37,31 @@ TTL_S = 60
 FORCE_MIN_INTERVAL_S = 15
 
 
+# What a meter with an API side shows (gizmo config ``billing``): the plan
+# windows, the API windows, both, or whichever side ordinary turns use now.
+BILLING_VIEWS = ("subscription", "api", "both", "current")
+
+
+@dataclass(frozen=True)
+class BillingSides:
+    """A provider whose windows split into a plan side and an API side.
+
+    ``api_windows`` are the window ids on the API side; every other window is
+    the plan side. ``current`` returns the side a default turn spends now
+    (``"api"`` | ``"subscription"``). Claude owns its own view
+    (``api_fallback.claude_usage_view``: an API key with budget and fallback).
+    """
+    api_windows: tuple
+    current: Callable[[], str]
+    api_label: str = "API"
+
+
 @dataclass(frozen=True)
 class UsageProvider:
     agent: str
     label: str
     fetch: Callable[[], Dict[str, Any]]
+    billing: Optional[BillingSides] = None
 
 
 _PROVIDERS: Dict[str, UsageProvider] = {}
@@ -50,19 +70,55 @@ _locks: Dict[str, threading.RLock] = {}
 _guard = threading.Lock()
 
 
-def register_provider(agent: str, label: str, fetch: Callable[[], Dict[str, Any]]) -> None:
+def register_provider(agent: str, label: str, fetch: Callable[[], Dict[str, Any]],
+                      billing: Optional[BillingSides] = None) -> None:
     agent = str(agent or "").strip().lower()
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", agent):
         raise ValueError(f"invalid usage provider id: {agent!r}")
-    _PROVIDERS[agent] = UsageProvider(agent=agent, label=str(label or agent), fetch=fetch)
+    _PROVIDERS[agent] = UsageProvider(agent=agent, label=str(label or agent), fetch=fetch, billing=billing)
 
 
 def get_provider(agent: Any) -> Optional[UsageProvider]:
     return _PROVIDERS.get(str(agent or "").strip().lower())
 
 
-def providers() -> List[Dict[str, str]]:
-    return [{"agent": p.agent, "label": p.label} for p in _PROVIDERS.values()]
+def has_billing(agent: Any) -> bool:
+    """True when a meter for ``agent`` can pick a billing view (BILLING_VIEWS)."""
+    provider = get_provider(agent)
+    return bool(provider and (provider.billing or provider.agent == "claude"))
+
+
+def providers() -> List[Dict[str, Any]]:
+    return [{"agent": p.agent, "label": p.label, "billing": has_billing(p.agent)} for p in _PROVIDERS.values()]
+
+
+def billing_view(snap: Dict[str, Any], view: str) -> Dict[str, Any]:
+    """A snapshot shaped for one meter ``view`` from its provider's BillingSides.
+
+    Only the windows change: ``blocked`` stays the provider's account-level
+    verdict (Cursor keeps serving a spent pool from bonus usage).
+    """
+    out = dict(snap or {})
+    provider = get_provider(out.get("agent"))
+    sides = provider.billing if provider else None
+    if sides is None:
+        return out
+    view = view if view in BILLING_VIEWS else "subscription"
+    try:
+        shown = sides.current() if view == "current" else view
+    except Exception:
+        shown = "subscription"
+    shown = shown if shown in ("api", "subscription") else "subscription"
+    windows = [w for w in out.get("windows") or [] if isinstance(w, dict)]
+    if view != "both":
+        api_side = shown == "api"
+        windows = [w for w in windows if (w.get("id") in sides.api_windows) == api_side]
+        out["windows"] = windows
+        resets = [w["reset_at"] for w in windows if w.get("reset_at")]
+        out["next_reset_at"] = min(resets) if resets else out.get("next_reset_at")
+    # No ``agent`` / ``prefer``: there is no billing order to set, only a view.
+    out["billing"] = {"view": view, "shown": shown, "api_label": sides.api_label}
+    return out
 
 
 # ── normalization helpers (pure) ────────────────────────────────────────────
@@ -174,10 +230,13 @@ def normalize_claude(data: Dict[str, Any], now: float) -> Dict[str, Any]:
         label = str(raw.get("label") or "Limit")
         win = make_window(label, label, raw.get("used_percent"), raw.get("reset_at"))
         if win:
+            if raw.get("scope"):
+                win["scope"] = str(raw["scope"])
             windows.append(win)
     extra = data.get("extra_usage") if isinstance(data.get("extra_usage"), dict) else {}
     overflow = bool(extra.get("is_enabled")) and not extra.get("spend_limit_reached")
-    blocked = any(w["used_percent"] >= 100 for w in windows) and not overflow
+    # A model-scoped window (weekly Fable) refuses only that model family.
+    blocked = any(w["used_percent"] >= 100 for w in windows if not w.get("scope")) and not overflow
     extras: Dict[str, Any] = {}
     if extra.get("is_enabled"):
         extras["credits"] = "Extra usage on" + (" (limit reached)" if extra.get("spend_limit_reached") else "")
@@ -323,7 +382,16 @@ def _fetch_openrouter() -> Dict[str, Any]:
 
 register_provider("codex", "Codex", _fetch_codex)
 register_provider("claude", "Claude Code", _fetch_claude)
-register_provider("cursor", "Cursor", _fetch_cursor)
+def _cursor_current_side() -> str:
+    """Auto and Composer models spend Cursor's Auto pool; a named model its API pool."""
+    from api.agent_harness.agent_defaults import get_starred_model
+
+    model = str(get_starred_model("cursor") or "auto").strip().lower()
+    return "subscription" if model in ("", "auto", "default") or model.startswith("composer") else "api"
+
+
+register_provider("cursor", "Cursor", _fetch_cursor,
+                  billing=BillingSides(api_windows=("api",), current=_cursor_current_side))
 register_provider("antigravity", "Antigravity", _fetch_antigravity)
 register_provider("openrouter", "OpenRouter", _fetch_openrouter)
 

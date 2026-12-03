@@ -1,8 +1,8 @@
 """Per-process VRAM on Windows, where ``nvidia-smi`` reports ``[N/A]`` per process.
 
-Under WDDM the driver does not attribute memory to processes, so a ComfyUI
+Under WDDM the driver does not attribute memory to processes, so a model
 server holding its models looks like anonymous "GPU used" and admission cannot
-credit it back to ComfyUI jobs. Windows itself does attribute it: the
+credit it back to that service's jobs. Windows itself does attribute it: the
 ``GPU Process Memory(pid_<pid>_luid_<hi>_<lo>_phys_<n>)\\Dedicated Usage``
 performance counter (read here through ``pdh.dll``). The LUID names the adapter;
 DXGI says which adapter is NVIDIA's (vendor ``0x10DE``).

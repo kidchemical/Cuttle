@@ -46,7 +46,7 @@
             const withDefault = (items) => [{ modelId: M.DEFAULT_PIN, label: 'CLI default' }].concat(items);
             if (r.supports_model_pin !== false) {
                 out.models = {
-                    build: () => withDefault(M.settingItems(r.models)),
+                    build: () => withDefault(M.settingItems(r.models, r.model_labels)),
                     load() {},
                     repaint() {},
                     current: () => pin.model || M.DEFAULT_PIN,

@@ -564,7 +564,7 @@
                     <button type="button" class="dash-menu-item" data-widget-action="fullscreen">Full screen</button>
                     <h4>Controls</h4>
                     <button type="button" class="dash-menu-item" data-widget-action="controls" data-value="default">Default (turntable)</button>
-                    <button type="button" class="dash-menu-item" data-widget-action="controls" data-value="free">Free cam (Unity-style)</button>
+                    <button type="button" class="dash-menu-item" data-widget-action="controls" data-value="free">Free cam (WASD)</button>
                     <h4>Perspective</h4>
                     <button type="button" class="dash-menu-item" data-widget-action="projection" data-value="perspective">Perspective</button>
                     <button type="button" class="dash-menu-item" data-widget-action="projection" data-value="orthographic">Orthographic</button>
@@ -1247,8 +1247,8 @@
         const id = axis.toUpperCase();
         return `<div class="dash-axis-row" data-axis-row="${axis}">
             <label class="dash-axis-field"><span>${id}</span><select id="dash${id}" aria-label="${id} dimension">${axisOptions(field, includeScore)}</select></label>
-            <label class="dash-axis-invert"><input type="checkbox" id="dashInvert${id}" data-axis-invert="${axis}"${invertAxes[axis] ? ' checked' : ''}> Invert</label>
-            <label class="dash-axis-invert"><input type="checkbox" id="dashLog${id}" data-axis-log="${axis}"${logAxes[axis] ? ' checked' : ''}> Log</label>
+            <label class="dash-axis-invert"><input type="checkbox" role="switch" id="dashInvert${id}" data-axis-invert="${axis}"${invertAxes[axis] ? ' checked' : ''}> Invert</label>
+            <label class="dash-axis-invert"><input type="checkbox" role="switch" id="dashLog${id}" data-axis-log="${axis}"${logAxes[axis] ? ' checked' : ''}> Log</label>
             <label class="dash-axis-slider"><span>Min</span><input type="range" min="${extent.min}" max="${extent.max}" step="${step}" value="${low}" data-axis-limit="${axis}" data-limit-kind="min" aria-label="${id} lower limit" title="${axisValueLabel(field, low)}"></label>
             <label class="dash-axis-slider"><span>Max</span><input type="range" min="${extent.min}" max="${extent.max}" step="${step}" value="${high}" data-axis-limit="${axis}" data-limit-kind="max" aria-label="${id} upper limit" title="${axisValueLabel(field, high)}"></label>
             <output class="dash-axis-limit-value" data-axis-limit-value="${axis}">${escapeHtml(axisValueLabel(field, low))} – ${escapeHtml(axisValueLabel(field, high))}</output>

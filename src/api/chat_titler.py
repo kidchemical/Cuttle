@@ -40,7 +40,9 @@ _LEADING_SLASH_RE = re.compile(
     r"^/(?:cmd\s+[A-Za-z][\w-]*|[A-Za-z][\w-]*)\b\s*",
     re.IGNORECASE,
 )
-_SKIP_SLASH_NAMES = {"help", "project", "cd"}
+# `/model <id>` is a per-turn setting, not what the chat is about: its id is
+# not kept, so a stored `/model` rendered a "Model" chip as the chat's agent.
+_SKIP_SLASH_NAMES = {"help", "project", "cd", "model"}
 _MAX_TITLE_SLASH = 3
 
 _inflight_lock = threading.Lock()

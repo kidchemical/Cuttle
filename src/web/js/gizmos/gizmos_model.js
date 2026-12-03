@@ -70,15 +70,26 @@
         if (!gizmo) return '';
         if (gizmo.type === 'usage_meter') {
             const cfg = gizmo.config || {};
-            const view = cfg.agent === 'claude' ? claudeBilling(cfg) : 'subscription';
+            const view = claudeBilling(cfg);
             return 'usage:' + String(cfg.agent || '') + (view === 'subscription' ? '' : '+' + view);
         }
         return 'gizmo:' + gizmo.id;
     }
 
-    /** What a Claude meter shows; stored configs may carry the old api_credit flag. */
+    /** What a meter with an API side (Claude, Cursor) shows; stored Claude
+     *  configs may carry the old api_credit flag. */
     const BILLING_VIEWS = ['subscription', 'api', 'both', 'current'];
     const BILLING_LABELS = { subscription: 'Subscription', api: 'API credit', both: 'Both', current: 'Current mode' };
+    /** True when this agent's meter can pick a billing view (usage_meter options.agents[].billing). */
+    function agentHasBilling(agents, agent) {
+        const row = (agents || []).find(a => a && a.agent === agent);
+        return row ? !!row.billing : agent === 'claude';
+    }
+    /** The agent's own name for its API side (Claude: "API credit", Cursor: "API"). */
+    function billingLabel(view, billing) {
+        if (view === 'api' && billing && billing.api_label) return billing.api_label;
+        return BILLING_LABELS[view] || view;
+    }
     function claudeBilling(cfg) {
         const v = String((cfg && cfg.billing) || '');
         if (BILLING_VIEWS.includes(v)) return v;
@@ -107,21 +118,29 @@
         }
         const win = pickWindow(data, cfg);
         const rows = windows.map(w => {
-            const left = clampPct(w.remaining_percent);
+            const left = w.remaining_percent == null ? null : clampPct(w.remaining_percent);
             return {
-                id: w.id, label: w.label, remaining: left, used: 100 - left,
+                id: w.id, label: w.label, remaining: left, used: left == null ? null : 100 - left,
                 valueText: w.value_text ? String(w.value_text) : '',
-                pct: show === 'used' ? 100 - left : left,
+                pct: left == null ? null : (show === 'used' ? 100 - left : left),
                 resetText: w.reset_at ? relative(w.reset_at, nowMs) : '',
                 resetAbs: absolute(w.reset_at),
-                tone: toneFor(left, left <= 0 && !!data.blocked),
+                tone: toneFor(left, left != null && left <= 0 && !!data.blocked),
                 active: !!win && w.id === win.id,
             };
         });
         // Percent source: a readout pct, else the picked window's remaining.
         let remainingPct = null;
         if (readout && Number.isFinite(Number(readout.pct))) remainingPct = clampPct(readout.pct);
-        else if (win) remainingPct = clampPct(win.remaining_percent);
+        else if (win && win.remaining_percent != null) remainingPct = clampPct(win.remaining_percent);
+        if (win && win.value_text && remainingPct == null) {
+            return { ...base, hasBar: false, pctKnown: false, metric: 'amount',
+                value: String(win.value_text), valueLabel: '', caption: win.label,
+                resetText: '', rows, tone: 'unknown', state: data.blocked ? 'blocked' : 'ok',
+                error: data.error || '', stale: !!data.stale, plan: data.plan || '',
+                updatedAt: data.updated_at || null, unblockAt: data.unblock_at || null,
+                extras: data.extras || {} };
+        }
         // Effective readout unit. `auto` = the provider's natural headline
         // (amount for a dollar readout, percent for plan windows); `amount`
         // falls back to percent when the provider reports no dollars.
@@ -180,7 +199,7 @@
         if (!model.hasBar && model.value && model.value !== '…') {
             lines.push(model.value + (model.valueLabel ? ' ' + model.valueLabel : ''));
         }
-        model.rows.forEach(r => lines.push(r.label + ': ' + Math.round(r.remaining) + '% left'
+        model.rows.forEach(r => lines.push(r.label + ': ' + (r.valueText || (Math.round(r.remaining) + '% left'))
             + (r.resetText ? ' · resets ' + r.resetText : '')));
         if (model.resetText && model.state === 'blocked') lines.push(model.resetText);
         if (model.error) lines.push('⚠ ' + model.error);
@@ -222,7 +241,7 @@
                 + escape(r.resetText.replace(/^in /, '')) + '</span>' : '')
             + '<span class="gizmo-row-value">' + (r.valueText ? escape(r.valueText) : Math.round(r.pct) + '%') + '</span>'
             + '</div>'
-            + bar(r.pct, 'gizmo-bar--row') + '</div>').join('') + '</div>';
+            + (r.pct == null ? '' : bar(r.pct, 'gizmo-bar--row')) + '</div>').join('') + '</div>';
     }
 
     /** Per-meter footprint: the ring/card, a slim label + bar, or the bar alone. */
@@ -323,7 +342,7 @@
         if (extras.note) lines.push(extras.note);
         if (extras.api_credit) lines.push('API credit: ' + extras.api_credit);
         const b = model.billing;
-        if (b && b.view === 'current') lines.push('Current mode: showing ' + (b.shown === 'api' ? 'API credit' : 'the subscription'));
+        if (b && b.view === 'current') lines.push('Current mode: showing ' + (b.shown === 'api' ? billingLabel('api', b) : 'the subscription'));
         if (model.notifyArmed) lines.push('Will notify when this account unblocks.');
         if (model.updatedAt) {
             lines.push('Updated ' + new Date(model.updatedAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
@@ -337,10 +356,13 @@
         if (!gizmo || gizmo.type !== 'usage_meter') return '<div class="gizmo-detail">Unknown gizmo</div>';
         const model = meterModel(gizmo, data, nowMs);
         const info = detailInfoLines(model);
+        const warning = model.extras && model.extras.claude_credit_warning;
         const head = '<div class="gizmo-detail-head">'
             + '<span class="gizmo-detail-title">' + escape(model.title) + '</span>'
             + (model.plan ? '<span class="gizmo-detail-plan">' + escape(model.plan) + '</span>' : '')
             + (model.stale ? '<span class="gizmo-stale">stale</span>' : '')
+            + (warning ? '<a class="gizmo-warn" href="https://platform.claude.com/settings/billing" target="_blank"'
+                + ' rel="noopener noreferrer" aria-label="' + escape(warning) + '" data-tooltip="' + escape(warning) + '">⚠</a>' : '')
             + (info.length ? '<button type="button" class="cuttle-info" aria-label="About this meter" data-tooltip="'
                 + escape(info.join('\n')) + '">i</button>' : '')
             + '</div>';
@@ -391,7 +413,7 @@
     }
 
     const api = {
-        DOCKS, DOCK_LABELS, SIZES, SIZE_LABELS, sizeOf, BILLING_VIEWS, BILLING_LABELS, claudeBilling, escape, clampPct, formatDuration, relative, absolute, toneFor,
+        DOCKS, DOCK_LABELS, SIZES, SIZE_LABELS, sizeOf, BILLING_VIEWS, BILLING_LABELS, billingLabel, agentHasBilling, claudeBilling, escape, clampPct, formatDuration, relative, absolute, toneFor,
         pickWindow, dataKey, meterModel, tooltipText, renderGizmoHtml, renderDetailHtml, detailInfoLines,
         effectiveDock, sortForDock, orderBetween, compactValue,
     };

@@ -29,6 +29,18 @@ def test_same_chat_nests_and_host_launched_root_is_attached():
     assert root["children"][0]["pid"] == 11 and root["children"][0]["children"][0]["pid"] == 12
 
 
+def test_chat_processes_lists_one_chats_rows_parent_first():
+    forest = P.build_forest([
+        rec(10, 5, "1821", 100, cmdline="claude -p"), rec(11, 10, "1821", 101), rec(20, 1, "1821", 90),
+        rec(30, 5, "7", 100),
+    ], host_pids={5})
+    rows = P.chat_processes("CH-001821-4", tree=forest, now=160.0)
+    assert [(r["pid"], r["depth"], r["detached"]) for r in rows] == [(20, 0, True), (10, 0, False), (11, 1, False)]
+    assert rows[1]["command"] == "claude -p" and rows[2]["command"] == "p11"
+    assert rows[1]["age_sec"] == 60.0 and rows[1]["create_time"] == 100.0
+    assert P.chat_processes("CH-009999", tree=forest) == []
+
+
 def test_reparented_root_is_detached_but_keeps_its_owner():
     # nohup'd build: parent is systemd --user (not a Cuttle host) — still CH-1821's.
     forest = P.build_forest([rec(10, 5, "1821", 100), rec(20, 2563, "1821", 105), rec(21, 20, "1821", 106)],
@@ -174,3 +186,21 @@ def test_end_process_refuses_unmarked_and_protected_processes():
         P.end_process(me.pid, me.create_time())
     with pytest.raises(LookupError):
         P.end_process(1 if os.name != "nt" else 0, 0)
+
+
+def test_systemd_unit_is_the_service_a_process_runs_in(tmp_path):
+    from api.jobs.processes import systemd_unit
+
+    def cgroup(pid, text):
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "cgroup").write_text(text, encoding="utf-8")
+
+    cgroup(10, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/win-backup-more.service\n")
+    cgroup(11, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-ghostty-123.scope\n")
+    cgroup(12, "0::/user.slice/user-1000.slice/user@1000.service/init.scope\n")
+    cgroup(13, "12:pids:/\n1:name=systemd:/user.slice/user-1000.slice/user@1000.service/app.slice/build.service\n")
+    assert systemd_unit(10, proc_root=str(tmp_path)) == "win-backup-more.service"
+    assert systemd_unit(11, proc_root=str(tmp_path)) == ""
+    assert systemd_unit(12, proc_root=str(tmp_path)) == ""
+    assert systemd_unit(13, proc_root=str(tmp_path)) == "build.service"
+    assert systemd_unit(99, proc_root=str(tmp_path)) == ""

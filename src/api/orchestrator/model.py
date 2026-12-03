@@ -82,20 +82,20 @@ def _slug(value: Any) -> str:
 
 
 def default_playbook() -> Dict[str, Any]:
-    """Seed playbook: budget workers → escalation → frontier experts."""
+    """Seed playbook, built only from the built-in agent profiles
+    (``api.subagents.profiles.BUILTIN_PROFILES``): users point those at their
+    own agents and models, or save their own chart."""
     return normalize_playbook({
         "id": "default",
         "name": "Default org chart",
-        "description": "Budget agents grind, Grok escalates, frontier models plan and review.",
+        "description": "Builders do the work; a critic plans and reviews. Pick each profile's agent and model, "
+                       "or add an escalation tier.",
         "tiers": [
-            {"id": "worker", "label": "Grunt", "role": "worker",
-             "members": ["grunt", "grunt-muse"],
+            {"id": "worker", "label": "Worker", "role": "worker",
+             "members": ["builder", "scout"],
              "use_for": "Implementation, edits, test runs, searches, log digging, mechanical refactors, docs."},
-            {"id": "escalate", "label": "Escalation", "role": "escalation",
-             "members": ["escalate"],
-             "use_for": "A worker task failed after a sharper retry, came back wrong, or is clearly beyond the worker tier."},
             {"id": "expert", "label": "Expert", "role": "expert",
-             "members": ["expert-claude", "expert-codex"],
+             "members": ["critic"],
              "use_for": "Critical planning, architecture decisions, final review of risky diffs. Plans and reviews only."},
         ],
     })

@@ -202,7 +202,7 @@ def test_apply_table_overrides_brain_choice(router_settings):
     decision, meta = apply_table(decision, ctx, cfg)
     assert meta["table_applied"] is True
     assert meta["use_case"] == "architecture"
-    assert decision.target == ExecutionTarget("cursor", "grok-4.6")
+    assert decision.target == ExecutionTarget("codex", "")
     assert decision.raw.get("use_case_id") == "architecture"
 
 
@@ -263,5 +263,5 @@ def test_engine_table_wins_over_brain(router_settings, monkeypatch):
     monkeypatch.setattr(engine, "_provider_for", lambda cfg: FakeProvider())
     ctx = engine.build_context("hard refactor of the scheduler", session_id=1)
     decision, meta = decide_with_outcome(ctx)
-    assert decision.target == ExecutionTarget("cursor", "grok-4.6")
+    assert decision.target == ExecutionTarget("codex", "")
     assert meta["use_case"] == "frontier-coding"

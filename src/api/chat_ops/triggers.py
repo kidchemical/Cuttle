@@ -19,6 +19,11 @@ its schedule's next check is pulled to now, so the normal check-in runs within
 seconds instead of up to one interval later (``wake_on_turn_end``). A busy or
 background-waiting chat never wakes it, and each schedule wakes early at most
 once per ``EARLY_WAKE_DEBOUNCE_SEC``.
+
+A detached job resolving (``job_watch`` poll in Flask) pulls the next check of
+schedules with the ``job_finished`` checkpoint to just past the grace its chat
+gets to pick up the result (``on_jobs_finished``); that check decides whether
+the chat stayed idle. Jobs the daemon resolved are caught by the next interval check.
 """
 from __future__ import annotations
 
@@ -261,6 +266,24 @@ def wake_on_turn_end(session_ids, *, db=None, request=None, now=None):
             _early_wakes[op['id']] = now
         store.record_check(op['id'], 'early_wake', {'state': state, 'trigger': TURN_END})
         pulled.append(op['id'])
+    return pulled
+
+
+def on_jobs_finished(session_ids, *, db=None, now=None):
+    """Pull the check of schedules watching these chats (or an ancestor) that wake
+    on ``job_finished`` to the end of the pick-up grace. Returns the ids pulled."""
+    from api.chat_ops.machine_sweep import JOB_FINISHED_GRACE_SEC
+    sids = {int(s) for s in session_ids or () if str(s).strip().isdigit()}
+    if not sids:
+        return []
+    from api.auth_db import get_auth_db
+    db = db or get_auth_db()
+    watched = {w for sid in sids for w in _lineage(db, sid)}
+    at = (time.time() if now is None else now) + JOB_FINISHED_GRACE_SEC + 5
+    pulled = []
+    for op in store.supervising(watched):
+        if 'job_finished' in ((op.get('payload') or {}).get('checkpoints') or {}) and store.pull_due(op['id'], at):
+            pulled.append(op['id'])
     return pulled
 
 

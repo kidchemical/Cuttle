@@ -135,7 +135,7 @@ class RouterConfig:
         default_factory=lambda: ExecutionTarget(agent="cursor", model="auto")
     )
     escalation_target: ExecutionTarget = field(
-        default_factory=lambda: ExecutionTarget(agent="cursor", model="grok-4.6")
+        default_factory=lambda: ExecutionTarget(agent="codex", model="")
     )
     fallbacks: FallbackPolicy = field(default_factory=FallbackPolicy)
 

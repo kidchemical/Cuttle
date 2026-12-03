@@ -127,3 +127,49 @@ def test_page_routes_every_notice_through_the_owner():
     # Callers pass typed specs, not emoji-prefixed strings.
     assert "`📁 Project:" not in src and "\\u{1F33F} Worktree" not in src
     assert "ensureGenerationStopNotice('⏹" not in src
+
+
+LIVE_HARNESS = r"""
+const N = require(process.env.MOD_JS);
+// Minimal DOM: the controller only appends, removes and repaints rows.
+function el() {
+  const e = { dataset: {}, style: {}, innerHTML: '', parent: null, className: '',
+    get isConnected() { return !!this.parent; },
+    remove() { if (this.parent) { this.parent.kids = this.parent.kids.filter(k => k !== this); this.parent = null; } } };
+  return e;
+}
+const box = { kids: [], appendChild(c) { c.parent = this; this.kids.push(c); },
+  querySelectorAll: () => [], querySelector: () => null };
+const posts = [];
+const ctl = N.create({ doc: { createElement: el }, win: { setInterval: () => 1, clearInterval() {}, setTimeout() {} },
+  container: () => box, isVisible: () => true, autoScroll() {}, escapeHtml: String,
+  fetch: (u) => { posts.push(u); return Promise.resolve({ json: () => ({}) }); },
+  persistTarget: () => '7', onPersisted() {} });
+const out = {};
+const a = ctl.setLive({ type: 'compact', label: 'Auto-compacting Claude context (72%)…' });
+const b = ctl.setLive({ type: 'compact', label: 'Auto-compacting Claude context (72%)…' });
+out.sameRow = a === b && box.kids.length === 1;
+out.running = a.__notice.state === 'running' && /timeline-notice-spinner/.test(a.innerHTML);
+out.notBubble = !/typing-indicator/.test(a.innerHTML) && a.className === 'message system';
+ctl.setLive(null);
+out.removed = box.kids.length === 0;
+out.posts = posts.length;
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@node_only
+def test_live_notice_mirrors_host_background_work():
+    """Auto-compact shows as one inline running notice, never a reply bubble or a saved row."""
+    proc = subprocess.run(["node", "-e", LIVE_HARNESS], capture_output=True, text=True, encoding="utf-8",
+                          timeout=30, env={**shutil.os.environ, "MOD_JS": str(MOD_JS)})
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout) == {"sameRow": True, "running": True, "notBubble": True,
+                                       "removed": True, "posts": 0}
+
+
+def test_page_shows_background_live_status_as_a_notice():
+    src = PAGE_JS.read_text(encoding="utf-8")
+    assert "liveActive && isBackground ? { type: 'compact', label: statusLabel }" in src
+    # Compaction must not arm the history spinner (unread green stays visible).
+    assert "setHistorySessionRunning(session.current(), liveActive && !isBackground)" in src

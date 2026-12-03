@@ -69,6 +69,7 @@ def test_save_settings_validates_and_merges(cfg):
     assert view["prefer"] == "api" and view["fallback_enabled"] and view["monthly_budget_usd"] == 50
     assert settings["agent_billing_fallback"]["claude"] == {"enabled": True, "monthly_budget_usd": 50.0, "prefer": "api"}
     assert fb.save_settings({"monthly_budget_usd": ""})["monthly_budget_usd"] is None
+    assert view["budget_stops"] and fb.save_settings({"budget_stops": False})["budget_stops"] is False
     for bad in ({"prefer": "cash"}, {"monthly_budget_usd": "lots"}, {"monthly_budget_usd": -1}):
         with pytest.raises(ValueError):
             fb.save_settings(bad)
@@ -178,16 +179,16 @@ def test_bare_use_token_pins_the_chat_without_a_turn(cfg, monkeypatch, tmp_path)
     assert fb.bare_billing_command(" /USE-API \n") == "api"
     assert fb.bare_billing_command("/use-api fix it") is None
     out = Adapter().handle_meta("/use-subscription", cwd=str(tmp_path), chat_session_id="7002")
-    assert out.success and "subscription first" in out.output and saved == {"7002": "subscription"}
+    assert out.success and "subscription only" in out.output and saved == {"7002": "subscription"}
     assert Adapter().handle_meta("/use-api fix it", cwd=str(tmp_path), chat_session_id="7002") is None
 
 
 def test_credit_status_names_the_idle_fallback(cfg):
     settings, _ = cfg
     settings["agent_billing_fallback"]["claude"]["enabled"] = True
-    assert fb.credit_status() == "fallback ready"
+    assert fb.credit_status() == "fallback configured"
     settings["agent_billing_fallback"]["claude"]["prefer"] = "api"
-    assert fb.credit_status() == "API first"
+    assert fb.credit_status() == "API first configured"
     assert fb.merge_claude_usage({"windows": []})["billing"]["prefer"] == "api"
 
 

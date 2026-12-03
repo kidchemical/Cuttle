@@ -39,6 +39,7 @@ CHAT_OWNERS = (
     ("chat_context_gauge.js", "CuttleChatContextGauge", "CuttleChatContextGauge.create("),
     ("chat_session.js", "CuttleChatSession", "CuttleChatSession."),
     ("chat_history_panel.js", "CuttleChatHistoryPanel", "CuttleChatHistoryPanel.create("),
+    ("chat_history_display.js", "CuttleChatHistoryDisplay", "CuttleChatHistoryDisplay.create("),
     ("chat_stream_transport.js", "CuttleChatStreamTransport", "CuttleChatStreamTransport."),
     ("chat_generation.js", "CuttleChatGeneration", "CuttleChatGeneration."),
     ("chat_pending_result.js", "CuttleChatPendingResult", "CuttleChatPendingResult."),

@@ -986,8 +986,14 @@ def register_unit_watch(
     allow_inactive: bool = False,
     activity: Optional[Dict[str, Any]] = None,
     mesh_jobs: Optional[List[str]] = None,
+    also_pids: Optional[List[Any]] = None,
 ) -> Dict[str, Any]:
     """Record "resume this chat when ``unit`` (or ``pid``) exits" and return its card.
+
+    ``also_pids`` (``[[pid, create_time], …]``, pid watches only): processes of
+    the same job, e.g. its children. The watch stays pending until ``pid`` and
+    every one of them has exited, so a child left running after its parent
+    exits does not end the job early.
 
     ``mesh_jobs`` watches a mesh run instead (``api.device_workers.run_watch``):
     the card follows its jobs and the chat resumes once all of them have ended.
@@ -1056,6 +1062,7 @@ def register_unit_watch(
         "origin_query_id": os.environ.get("CUTTLE_AGENT_RUN_ID", ""),
         "watch_token": uuid.uuid4().hex,
         **({"mesh_jobs": mesh_jobs} if mesh_jobs else {}),
+        **({"also_pids": _pid_pairs(also_pids)} if pid and also_pids else {}),
     }
     write_status(
         job_id,
@@ -1196,6 +1203,52 @@ def _resolve_unit_watch(record: Dict[str, Any], outcome: Dict[str, Any]) -> Opti
             "chat_session_id": record["chat_session_id"], **outcome}
 
 
+def _pid_pairs(raw: Any) -> List[List[Any]]:
+    out = []
+    for item in raw or ():
+        try:
+            pid, ctime = int(item[0]), float(item[1] or 0)
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if pid > 1:
+            out.append([pid, ctime])
+    return out
+
+
+def _same_process_alive(pid: int, create_time: float) -> bool:
+    """``pid`` is still the process that started at ``create_time`` (not a reused pid)."""
+    if not pid_alive(pid):
+        return False
+    if not create_time:
+        return True
+    try:
+        import psutil
+
+        return abs(psutil.Process(int(pid)).create_time() - float(create_time)) < 0.05
+    except ImportError:
+        return True
+    except Exception:
+        return False
+
+
+def extend_watch_pids(job_id: str, pairs: List[Any]) -> bool:
+    """Add processes to a pending pid watch's ``also_pids``; False when it is not pending."""
+    sid = sanitize_job_id(job_id)
+    with _PollLock() as lock:  # a poll pass may be claiming this record right now
+        if not lock.acquired:
+            return False
+        rec = next((r for r in unit_watch_records() if r.get("id") == sid), None)
+        if rec is None or not int(rec.get("pid") or 0):
+            return False
+        have = _pid_pairs(rec.get("also_pids"))
+        known = {p for p, _ in have}
+        new = [pair for pair in _pid_pairs(pairs) if pair[0] not in known]
+        if new:
+            rec["also_pids"] = have + new
+            _rewrite_pending(rec)
+        return True
+
+
 def _rewrite_pending(record: Dict[str, Any]) -> None:
     """Update a pending record in place; never re-creates one that was claimed."""
     if Path(record.get("record_path") or "").is_file():
@@ -1233,7 +1286,7 @@ def check_unit_watch(record: Dict[str, Any], *, now: Optional[float] = None) -> 
         return _resolve_unit_watch(record, {
             "state": "done" if ok else "failed", "exit": exit_code, "result": result,
             "label": f"{unit} exited" + (f" (status {exit_code})" if exit_code is not None else "")})
-    if pid and pid_alive(pid):
+    if pid and (pid_alive(pid) or any(_same_process_alive(p, ct) for p, ct in _pid_pairs(record.get("also_pids")))):
         return None
     if pid:
         return _resolve_unit_watch(record, {

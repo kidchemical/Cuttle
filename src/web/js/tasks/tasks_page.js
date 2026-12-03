@@ -349,7 +349,7 @@
             <div class="tasks-toolbar">
                 <span class="tasks-progress-text"><strong>${c.done}</strong> of ${c.total} done${c.total ? ` · ${c.pct}%` : ''}</span>
                 <span class="orch-grow"></span>
-                ${c.done ? `<label class="tasks-toggle"><input type="checkbox" data-act="hide-done" ${state.hideDone ? 'checked' : ''}> Hide completed</label>` : ''}
+                ${c.done ? `<label class="tasks-toggle"><input type="checkbox" role="switch" data-act="hide-done" ${state.hideDone ? 'checked' : ''}> Hide completed</label>` : ''}
             </div>
             <div class="tasks-bar" aria-hidden="true"><span style="width:${c.pct}%"></span></div>
             <div id="tasksTreeHost"></div>
@@ -416,7 +416,7 @@
         if (state.history === null) return '<p class="orch-help">Loading history…</p>';
         const rows = M.historyEntries(state.history, { includeReads: state.historyReads });
         return `<div class="tasks-toolbar"><span class="orch-help">Every change, with who made it.</span><span class="orch-grow"></span>
-                <label class="tasks-toggle"><input type="checkbox" data-act="history-reads" ${state.historyReads ? 'checked' : ''}> Show agent reads</label></div>
+                <label class="tasks-toggle"><input type="checkbox" role="switch" data-act="history-reads" ${state.historyReads ? 'checked' : ''}> Show agent reads</label></div>
             ${rows.length ? `<ol class="tasks-timeline">${rows.map((e) => `<li class="tasks-event is-${M.esc(e.source || 'other')} op-${M.esc(e.operation)}">
                 <span class="tasks-event-dot" aria-hidden="true"></span>
                 <div class="tasks-event-body">

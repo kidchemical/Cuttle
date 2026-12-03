@@ -672,7 +672,12 @@ def _public_live_generating(session_id, live=None):
             'query_id': None,
         }
     live_active = bool((live or {}).get('active'))
-    generating = chat_delivery.is_busy(session_id) or live_active
+    live_bg = bool((live or {}).get('background'))
+    # Host maintenance (auto-compact) holds busy + live status but is not a reply.
+    # Keep ``active`` so the open chat can show the compact notice; omit it from
+    # ``generating`` so history keeps the unread (green) dot instead of a spinner.
+    reply_busy = chat_delivery.is_busy(session_id) and not chat_delivery.is_background_busy(session_id)
+    generating = reply_busy or (live_active and not live_bg)
     try:
         from api.subagents.service import child_live_status
 
@@ -1735,6 +1740,7 @@ def chat_live_status():
         'message_id': live.get('message_id'),  # the turn's row (api.chat_turn_row)
         'slash_command': live.get('slash_command'),
         'followup': bool(live.get('followup')),
+        'maintenance': bool(live.get('background')),  # auto-compact; extras own 'background'
         # Busy lock OR live status — stream can die while the worker is still going.
         # Deliberately excludes supervised background work (separate field).
         # Cancelled (Stop) wins: refresh must not resurrect the spinner.
@@ -1812,6 +1818,7 @@ def chat_live_status_batch():
             'message_id': live.get('message_id'),
             'slash_command': live.get('slash_command'),
             'followup': bool(live.get('followup')),
+            'maintenance': bool(live.get('background')),  # auto-compact; extras own 'background'
             'generating': generating,
             'cancelled': cancelled,
             'supervised_task': supervised,

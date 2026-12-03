@@ -138,12 +138,15 @@
 
     const DEFAULT_PIN = '__cli_default__';
 
-    function settingItems(list) {
+    function settingItems(list, labels) {
+        const named = labels || {};
         return (list || []).map((item) => {
             if (item == null) return null;
-            if (typeof item === 'string' || typeof item === 'number') return { modelId: String(item), label: String(item) };
+            if (typeof item === 'string' || typeof item === 'number') {
+                return { modelId: String(item), label: String(named[item] || item) };
+            }
             const v = item.id || item.modelId || item.value;
-            return v == null || v === '' ? null : { modelId: String(v), label: String(item.label || v) };
+            return v == null || v === '' ? null : { modelId: String(v), label: String(item.label || named[v] || v) };
         }).filter(Boolean);
     }
 

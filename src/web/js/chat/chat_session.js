@@ -260,7 +260,7 @@
                 refreshTypingIndicatorHeaderBadges,
                 applyGeneratingFlagsFromSessions, _restorePendingAttachments,
                 restoreComposerDraft, markChatSessionRead,
-                applyHistorySubagentExpandState, syncHistoryUnreadIndicators,
+                syncHistoryUnreadIndicators,
                 syncChatAttentionIndicators, setupChatHistoryLazyLoad,
                 startMessageSync, consumeCancelledAgentReply, addMessageToUI,
                 normalizeUsagePayload, _mutateSessionIdSet,
@@ -531,7 +531,6 @@
                 document.querySelectorAll('.chat-history-item').forEach(item => {
                     item.classList.toggle('active', sessionIdsEqual(item.dataset.sessionId, sessionId));
                 });
-                applyHistorySubagentExpandState();
                 syncHistoryUnreadIndicators();
                 syncChatAttentionIndicators();
                 transcriptNav.settleAfterLoad();
@@ -635,8 +634,6 @@
                     item.classList.add('active');
                 }
             });
-            applyHistorySubagentExpandState();
-
             // Restore the project (cwd) this conversation was using
             reconcileChatProject();
             restoreSessionStickySlash(sessionId, storedSession.messages);
@@ -699,7 +696,6 @@
             h.releaseManualUnreadHoldIfLeaving(null);
             session.create(null);
             h.adoptFollowupQueue(session.current());
-            h.applyHistorySubagentExpandState();
             h.applySessionIdentity(null);
             h.setCurrentProject(null);
             h.setHubLiveStatusCache(null);
