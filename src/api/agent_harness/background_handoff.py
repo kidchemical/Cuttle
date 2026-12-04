@@ -21,7 +21,8 @@ neither killed nor forgotten:
   ``notice`` turn on the chat through the ``api.chat_ops`` outbox (the host
   dispatches it once the chat is idle): the task's label, output file and the
   tail of its output, like Claude Code's own task notification. The agent picks
-  the result up without the user asking.
+  the result up without the user asking. Notices that are waiting together
+  reach the chat as one turn (``api.chat_ops.notice_batch``).
 
 ``api.subagents`` ``--wait`` runs are spared but not watched here: their CLI
 hands the batch back to the parent itself (``api.subagents.handback``), with
@@ -40,7 +41,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional  # Any used by enrich_notice / tasks_continue_line
+from typing import Any, Dict, List, Optional
 
 POLL_SEC = 5.0
 MAX_WATCH_SEC = 72 * 3600.0
@@ -195,7 +196,7 @@ def pending_for_chat(chat_session_id: Any) -> List[Dict[str, Any]]:
 def start(chat_session_id: Any, entries: List[Dict[str, Any]], *, waited_sec: float,
           agent: str = "claude", origin: str = "") -> Optional[Path]:
     """Record still-running entries and launch their watcher; the record path, or None."""
-    watched = [e for e in entries if not e.get("handback") and running(e)]
+    watched = [e for e in entries if not e.get("handback") and running(e) and not _released(chat_session_id, e)]
     if not watched or not str(chat_session_id or "").strip():
         return None
     try:
@@ -225,6 +226,49 @@ def start(chat_session_id: Any, entries: List[Dict[str, Any]], *, waited_sec: fl
         path.unlink(missing_ok=True)
         return None
     return path
+
+
+def _released(chat_session_id: Any, entry: Dict[str, Any]) -> bool:
+    """The agent already gave up this task's wake (``python -m api.job_watch release --pid``)."""
+    try:
+        from api.jobs.wake_release import is_released
+
+        procs = [p for p in entry.get("procs") or [] if _alive(p)]
+        return bool(procs) and all(is_released(chat_session_id, p["pid"], p["create_time"]) for p in procs)
+    except Exception:
+        return False
+
+
+def release(chat_session_id: Any, *, task_id: str = "", pids: Any = ()) -> List[Dict[str, Any]]:
+    """Drop pending tasks of the chat from their hand-off without a notice; the dropped tasks.
+
+    Matched by Claude task id or by any of the task's processes. The watcher
+    reads the record on every pass, so it simply stops following them."""
+    want = {int(p) for p in pids or () if p}
+    dropped: List[Dict[str, Any]] = []
+    if not (task_id or want):
+        return dropped
+    try:
+        paths = list(records_dir().glob("*.json"))
+    except OSError:
+        return dropped
+    for path in paths:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if str(record.get("chat_session_id")) != str(chat_session_id):
+                continue
+            hit = [t for t in record.get("tasks") or [] if not t.get("notified") and (
+                (task_id and t.get("task_id") == task_id)
+                or want & {int(p["pid"]) for p in t.get("procs") or [] if p.get("pid")})]
+            if not hit:
+                continue
+            for task in hit:
+                task.update(notified=True, released=True)
+            _save(path, record)
+            dropped += hit
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return dropped
 
 
 def _spawn_watcher(path: Path, chat_session_id: int) -> None:
@@ -274,7 +318,8 @@ def notice_text(record: Dict[str, Any], finished: List[Dict[str, Any]], *, gave_
     else:
         # waited 0: the turn ended at its reply and never waited on the work.
         why = f"That turn stopped waiting on it after {waited} min, so this" if waited else "This"
-        head = f"Background work from an earlier turn finished. {why} is its completion notice (exit status not available):"
+        head = (f"Background work from an earlier turn finished. {why} is its completion notice, not a "
+                "failure report: no exit status is available, so its output tells success from failure:")
     parts = [head]
     for task in finished:
         line = f"- `{task.get('label') or task.get('task_id')}`"
@@ -317,21 +362,17 @@ def tasks_continue_line(chat_session_id: Any) -> str:
         return ""
 
 
-def enrich_notice(chat_session_id: Any, text: str) -> str:
-    """Append the next open Tasks item so the wake turn continues without a user nudge."""
-    line = tasks_continue_line(chat_session_id)
-    body = str(text or "").rstrip()
-    if not line:
-        return body[:19000]
-    return (body + "\n\n" + line).strip()[:19000]
-
-
 def post_notice(chat_session_id: int, text: str, label: str) -> Dict[str, Any]:
-    """Queue a Cuttle-origin turn on the chat (``api.chat_ops`` outbox, dispatched when idle)."""
-    from api.chat_ops import store
+    """Queue a Cuttle-origin turn on the chat (``api.chat_ops`` outbox, dispatched when idle).
+
+    ``continue_tasks``: delivery appends the chat's next open Tasks item
+    (``tasks_continue_line``), read then, so the wake turn continues without a
+    user nudge and never names an item finished while the notice waited."""
+    from api.chat_ops import notice_batch, store
 
     sid = int(chat_session_id)
-    return store.create("notice", sid, sid, {"text": text, "label": label})
+    return store.create("notice", sid, sid, {"text": text, "label": label, "continue_tasks": True},
+                        due=time.time() + notice_batch.SETTLE_SEC)
 
 
 def check(path: Path, *, now: Optional[float] = None) -> bool:
@@ -346,8 +387,7 @@ def check(path: Path, *, now: Optional[float] = None) -> bool:
     batch = pending if gave_up else finished
     if batch:
         label = "Background work: stopped watching" if gave_up else "Background work finished"
-        body = enrich_notice(record["chat_session_id"], notice_text(record, batch, gave_up=gave_up))
-        post_notice(record["chat_session_id"], body, label)
+        post_notice(record["chat_session_id"], notice_text(record, batch, gave_up=gave_up), label)
         for task in batch:
             task["notified"] = True
         _save(path, record)

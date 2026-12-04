@@ -382,6 +382,12 @@ def end_process(pid: Any, create_time: Any, *, grace: float = 5.0) -> Dict[str, 
     if alive:
         _gone, alive = psutil.wait_procs(alive, timeout=3)
     invalidate()
+    try:  # ended on purpose: the chat is not woken to hear that it ended
+        from api.jobs import wake_release
+
+        wake_release.ended(chat, [p.pid for p in procs])
+    except Exception as exc:
+        print(f"[jobs] wake release failed for pid {pid_i}: {type(exc).__name__}: {exc}", flush=True)
     return {"pid": pid_i, "name": name, "chat_session_id": chat,
             "ended": len(procs) - len(alive), "still_running": [p.pid for p in alive]}
 

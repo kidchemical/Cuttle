@@ -92,26 +92,17 @@ def test_finished_task_posts_one_notice_with_its_output_tail(tmp_path):
     assert "all done" in text and "\x1b[" not in text and str(out) in text
 
 
-def test_enrich_notice_appends_next_open_tasks_item(monkeypatch):
-    monkeypatch.setattr(bh, "tasks_continue_line", lambda sid: (
-        'Supervision: "Voice" still has open items. Continue with the next one: **Install**.'
-        if int(sid) == 7109 else ""))
-    base = "Background work finished.\nContinue the task with this result."
-    out = bh.enrich_notice(7109, base)
-    assert "Continue with the next one: **Install**" in out
-    assert out.startswith("Background work finished")
-    assert bh.enrich_notice(7110, base) == base
-
-
-def test_finished_notice_includes_tasks_continue_when_present(tmp_path, monkeypatch):
-    monkeypatch.setattr(bh, "tasks_continue_line", lambda sid: (
-        'Supervision: "Voice" still has open items. Continue with the next one: **Install**.'))
+def test_finished_notice_asks_delivery_for_the_next_tasks_item(tmp_path):
     out = tmp_path / "b9.output"
     out.write_text("ok\n", encoding="utf-8")
     path = _record(tmp_path, [_dead_proc()], output=str(out), sid=7111)
+    before = time.time()
     assert bh.check(path) is True
-    text = _notices(7111)[0]["payload"]["text"]
-    assert "Continue with the next one: **Install**" in text
+    op = _notices(7111)[0]
+    # The Tasks item is read when the turn is sent, not now: a notice can wait behind a long turn.
+    assert op["payload"]["continue_tasks"] is True and "Continue with the next one" not in op["payload"]["text"]
+    assert "not a failure report" in op["payload"]["text"]
+    assert op["due"] >= before + 10, "waits a moment so notices that end together share one turn"
 
 
 def test_running_task_is_not_reported_until_it_ends(tmp_path):

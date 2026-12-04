@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 
-from api.chat_ops import display_care, rules, service, store, transport
+from api.chat_ops import display_care, notice_batch, rules, service, store, transport
 
 _lock = threading.Lock()
 _thread = None
@@ -103,7 +103,12 @@ def dispatch(op, *, request=None):
         store.defer(op['id'], due=time.time() + BUSY_RETRY_SEC, reason='target_turn',
                     blocked_by=live.get('query_id'))
         return
-    if not store.claim(op['id'], op.get('state') or 'pending'):
+    if op['kind'] == 'notice' and op.get('state') != 'verifying':
+        # One wake turn for everything this chat has waiting (notice_batch).
+        op = store.claim_notices(op['id'])
+        if not op:
+            return
+    elif not store.claim(op['id'], op.get('state') or 'pending'):
         return
     if op.get('state') == 'verifying':
         try:
@@ -115,7 +120,11 @@ def dispatch(op, *, request=None):
         if op['kind'] == 'supervise':
             _check_in(op, db, actor, sid, request)
             return
-        text = service.pin_to_chat_agent(db, row, op['payload']['text'])
+        text = op['payload']['text']
+        if op['kind'] == 'notice':
+            parts = notice_batch.parts(op)
+            text = notice_batch.text(parts, now=time.time(), tasks_line=notice_batch.tasks_line(sid, parts))
+        text = service.pin_to_chat_agent(db, row, text)
         # The host turn outlives this connection (chat-pending-result), so read
         # only until the host accepts or rejects it; a long silent tool run must
         # not time out a delivery that already started.

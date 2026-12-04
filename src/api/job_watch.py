@@ -793,6 +793,8 @@ def recent_unit_results(chat_session_id: Any, *, limit: int = 3) -> List[Dict[st
                 continue
             if time.time() - float(data.get("finished_ts") or 0) > 7 * 86400:
                 continue
+            if data.get("marker"):
+                continue  # a released process (wake_release), not a job that ended
             try:
                 op = store.job_notice(int(chat_session_id), data["id"], watch_token=data.get("watch_token"))
             except Exception:
@@ -803,7 +805,7 @@ def recent_unit_results(chat_session_id: Any, *, limit: int = 3) -> List[Dict[st
                        "cancelled": "cancelled"}.get(state, "retrying" if data.get("delivery_error") else "unknown")
             if state == "failed" and ((op or {}).get("result") or {}).get("query_id"):
                 handoff = "turn_failed"
-            if data["outcome"].get("stopped_by_user") and not op:
+            if (data["outcome"].get("stopped_by_user") or data["outcome"].get("released")) and not op:
                 handoff = "cancelled"
             data["handoff"] = handoff
             query = str(((op or {}).get("result") or {}).get("query_id") or "")
@@ -1114,12 +1116,16 @@ def unit_resume_text(record: Dict[str, Any], outcome: Dict[str, Any]) -> str:
     elif outcome.get("state") == "gave_up":
         head = (f"Cuttle stopped watching {what} after "
                 f"{int(UNIT_WATCH_MAX_SEC // 3600)} h; it may still be running.")
+    elif exit_code is None and unit:
+        head = (f"{what} has exited. Its exit status was not kept (it was not started with "
+                "--remain-after-exit), so this is not a failure report: its log tells success from failure.")
     elif exit_code is None:
-        head = f"{what} has exited (exit status not available — it was not started with --remain-after-exit)."
+        head = (f"{what} has ended. A bare process leaves no exit status Cuttle can read, so this is not "
+                "a failure report: its output tells success from failure.")
     else:
         head = f"{what} has exited with status {exit_code}" + (
             f" ({outcome.get('result')})." if outcome.get("result") else ".")
-    lines = [head.capitalize() if head[:1].islower() else head, ""]
+    lines = [head[:1].upper() + head[1:], ""]
     lines.append(f"Watch status: {status_url(record['id'])} (`{status_path(record['id'])}`)")
     lines += ["", str(record.get("resume_message") or "").strip()]
     return "\n".join(lines).strip()[:19000]
@@ -1127,14 +1133,14 @@ def unit_resume_text(record: Dict[str, Any], outcome: Dict[str, Any]) -> str:
 
 def _post_unit_resume(record: Dict[str, Any], outcome: Dict[str, Any]) -> Optional[str]:
     """Queue the resume turn on the chat through the chat-ops outbox."""
-    from api.chat_ops import store as chat_ops_store
+    from api.chat_ops import notice_batch, store as chat_ops_store
 
     sid = int(record["chat_session_id"])
     label = "Detached job finished" if outcome.get("state") in ("done", "failed") else "Detached job watch"
     op = chat_ops_store.job_notice(sid, record["id"], watch_token=record.get("watch_token")) or chat_ops_store.create("notice", sid, sid, {
         "text": unit_resume_text(record, outcome), "label": label, "job_id": record["id"],
         "watch_token": record.get("watch_token"),
-    })
+    }, due=time.time() + notice_batch.SETTLE_SEC)
     return (op or {}).get("id")
 
 
@@ -1169,8 +1175,9 @@ def _resolve_unit_watch(record: Dict[str, Any], outcome: Dict[str, Any]) -> Opti
                                          **({"cancelled": True} if stopped else {})})
     except (OSError, ValueError) as exc:
         print(f"[unit_watch] status write failed for {record['id']}: {exc}", flush=True)
-    if stopped:
-        # A deliberate Stop: keep the receipt, queue no resume turn.
+    if stopped or outcome.get("released"):
+        # A deliberate Stop, or a wake the agent gave up (``release_unit_watch``):
+        # keep the receipt, queue no resume turn.
         try:
             _archive_unit(record, outcome)
         except OSError as exc:
@@ -1201,6 +1208,17 @@ def _resolve_unit_watch(record: Dict[str, Any], outcome: Dict[str, Any]) -> Opti
         pass
     return {"id": record["id"], "resolved": True, "operation": op_id,
             "chat_session_id": record["chat_session_id"], **outcome}
+
+
+def release_unit_watch(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """End a pending watch with no resume turn; the job itself keeps running.
+
+    The agent's "do not wake me for this" (``api.jobs.wake_release``). None when
+    a poller claimed the record first (the job had just ended)."""
+    label = str(record.get("label") or "").strip()
+    return _resolve_unit_watch(record, {
+        "state": "done", "exit": None, "result": "", "released": True,
+        "label": "Not waited on" + (f" — {label}" if label else "")})
 
 
 def _pid_pairs(raw: Any) -> List[List[Any]]:
@@ -1387,6 +1405,20 @@ def main(argv: Optional[list] = None) -> int:
     report.add_argument("--id", required=True)
     report.add_argument("--activity-json", required=True, help="Version 1 activity snapshot; replaces previous snapshot")
 
+    rel = sub.add_parser(
+        "release",
+        help="Do not wake this chat when a piece of its background work ends (the work keeps running)",
+        description="Cancel the wake-up for background work whose end you do not need to hear about: a "
+                    "browser or dev server left open, a job whose result no longer matters. The work is "
+                    "not stopped. To stop it instead, use `python -m api.jobs end-process`, which cancels "
+                    "the wake as well.",
+    )
+    rel.add_argument("--id", default="", help="Watch id (python -m api.job_watch units)")
+    rel.add_argument("--pid", type=int, default=0, help="A process of the job (python -m api.jobs processes)")
+    rel.add_argument("--unit", default="", help="systemd --user unit name")
+    rel.add_argument("--task", default="", help="Claude background task id from an earlier turn")
+    rel.add_argument("--chat", default="", help="Chat that would be woken (CH-…; default CUTTLE_CHAT_SESSION_ID)")
+
     sub.add_parser("poll-units", help="Resolve finished unit watches now (Flask and the daemon do this on a timer)")
     sub.add_parser("units", help="List pending unit watches")
     sn = sub.add_parser("start-now", help="Start a timer-scheduled unit watch's job now (systemd-run --on-calendar)")
@@ -1472,6 +1504,17 @@ def main(argv: Optional[list] = None) -> int:
                   f"when {info['unit'] or ('pid ' + str(info['pid']))} exits; record {info['record']}",
                   file=sys.stderr)
         return 0
+    if args.cmd == "release":
+        from api.jobs import wake_release
+
+        try:
+            print(json.dumps(wake_release.release(
+                args.chat or os.environ.get("CUTTLE_CHAT_SESSION_ID"),
+                job_id=args.id, pid=args.pid, unit=args.unit, task=args.task), ensure_ascii=False))
+            return 0
+        except LookupError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 1
     if args.cmd == "poll-units":
         print(json.dumps({"resolved": poll_unit_watches()}, ensure_ascii=False, default=str))
         return 0

@@ -39,6 +39,8 @@ def public(row):
 def create(kind, actor, target, payload, *, due=None, state='pending'):
     now = time.time()
     oid = uuid.uuid4().hex
+    if kind == 'notice':
+        payload = {'queued_at': now, **payload}  # delivery says how long it waited (notice_batch)
     with connection() as conn:
         conn.execute('INSERT INTO operations VALUES (?,?,?,?,?,?,?,?,?)',
             (oid, kind, actor, target, json.dumps(payload), state, now if due is None else due, now, '{}'))
@@ -125,10 +127,22 @@ def job_notice(target, job_id, *, watch_token=None):
         try:
             payload = json.loads(row['payload'])
             if payload.get('job_id') == job_id and (watch_token is None or payload.get('watch_token') == watch_token):
-                return public(row)
+                return _carried(public(row))
         except ValueError:
             continue
     return None
+
+
+def _carried(op):
+    """A notice folded into another one's turn (``merged``) reports that turn's delivery."""
+    lead = op
+    for _ in range(8):
+        if lead.get('state') != 'merged':
+            break
+        lead = find(str((lead.get('result') or {}).get('merged_into') or '')) or {}
+    if lead is op or not lead:
+        return op
+    return {**op, 'state': lead['state'], 'result': {**lead['result'], 'merged_into': lead['id']}}
 
 
 def pull_due(oid, at):
@@ -310,6 +324,46 @@ def claim(oid, state='pending'):
         changed = conn.execute("UPDATE operations SET state='dispatching', updated=? WHERE id=? AND state=?",
                                (time.time(), oid, state)).rowcount
         return bool(changed)
+
+
+def claim_notices(oid):
+    """Claim pending notice ``oid`` and fold the chat's other pending notices into it.
+
+    The folded rows end as ``merged`` (``result.merged_into``); the claimed row
+    carries all of them in ``payload.parts`` and is the one delivery from then
+    on, resends included. One transaction: of several pump threads holding
+    notices for the same idle chat, one sends them all and the rest find their
+    row gone. Returns the claimed operation, or None when it was not pending."""
+    from api.chat_ops import notice_batch
+
+    now = time.time()
+    with connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute("SELECT * FROM operations WHERE id=? AND kind='notice' AND state='pending'",
+                           (oid,)).fetchone()
+        if not row:
+            return None
+        lead = public(row)
+        parts, folded = notice_batch.parts(lead), []
+        for other in conn.execute("SELECT * FROM operations WHERE kind='notice' AND target=? AND state='pending' "
+                                  "AND id!=? ORDER BY rowid", (lead['target'], oid)).fetchall():
+            other = public(other)
+            if other['payload'].get('agent_pins') != lead['payload'].get('agent_pins'):
+                continue
+            more = notice_batch.parts(other)
+            if not notice_batch.fits(parts, more):
+                continue
+            parts += more
+            folded.append(other)
+        if folded:
+            parts.sort(key=lambda p: float(p.get('queued_at') or 0))
+            lead['payload'].update(parts=parts, label=notice_batch.label(parts))
+            for other in folded:
+                conn.execute("UPDATE operations SET state='merged', result=?, updated=? WHERE id=?",
+                             (json.dumps({**other['result'], 'merged_into': oid}), now, other['id']))
+        conn.execute("UPDATE operations SET state='dispatching', payload=?, updated=? WHERE id=?",
+                     (json.dumps(lead['payload']), now, oid))
+        return {**lead, 'state': 'dispatching', 'updated': now}
 
 
 def recover_after_restart():
