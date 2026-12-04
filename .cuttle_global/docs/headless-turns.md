@@ -100,6 +100,15 @@ PYTHONPATH=src .venv/bin/python -m api.job_watch watch-unit --unit ep-build-linu
   from failure and says so.
 - Several jobs ending close together, or while the chat is mid-turn, resume it
   **once**: their notices arrive combined in one turn. Answer them in one reply.
+- **Being woken is the default; opt out when you know better.** Anything you leave
+  running (a watched job, a `run_in_background` task, a bare detached process)
+  wakes this chat when it ends. When that end is not worth a turn:
+  - stopping it → `python -m api.jobs end-process PID --create-time T` (pids:
+    `python -m api.jobs processes`). Ending it through Cuttle cancels its wake; a
+    raw `kill` does not, and the chat is woken later to hear that it ended.
+  - leaving it running (a browser or dev server you opened, a job whose result no
+    longer matters) → `python -m api.job_watch release --pid N` (or `--id <watch>`,
+    `--unit <name>`, `--task <background task id>`). The work is not touched.
 - `--chat CH-…` names the chat to resume (default `CUTTLE_CHAT_SESSION_ID`).
 - Register **after** the job is running: a watch on a dead unit is refused
   (`--allow-inactive` overrides).

@@ -43,6 +43,7 @@ agent toolkit.
 | Sub-agent child chats | `python -m api.subagents` | `subagents.md` |
 | Git worktrees + a chat's active worktree (chip) | `python -m api.worktrees` (list, create, adopt, bind, show, move, root, remove, orphans, reconcile) | [Worktrees](#worktrees) below |
 | Job watch bars | `python -m api.job_watch` | `action-forms.md` |
+| Skip the wake for background work that keeps running | `python -m api.job_watch release --pid N \| --id ID \| --unit U \| --task T` | `headless-turns.md` |
 | Unified Jobs ledger | `python -m api.jobs` (list, inflight, view, cancel, rerun, stats) | Jobs |
 | Live work tree (chats, waits, schedules, the OS processes their agents own — detached included) | `python -m api.jobs work-tree` / `end-process PID --create-time T` | `agent-events.md` (Running now) |
 | One chat's live processes (pid, command, age, detached; default this chat) | `python -m api.jobs processes [--chat CH-…]` | `agent-events.md` (Running now) |
