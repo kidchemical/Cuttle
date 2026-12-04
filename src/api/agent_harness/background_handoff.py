@@ -196,7 +196,7 @@ def pending_for_chat(chat_session_id: Any) -> List[Dict[str, Any]]:
 def start(chat_session_id: Any, entries: List[Dict[str, Any]], *, waited_sec: float,
           agent: str = "claude", origin: str = "") -> Optional[Path]:
     """Record still-running entries and launch their watcher; the record path, or None."""
-    watched = [e for e in entries if not e.get("handback") and running(e)]
+    watched = [e for e in entries if not e.get("handback") and running(e) and not _released(chat_session_id, e)]
     if not watched or not str(chat_session_id or "").strip():
         return None
     try:
@@ -226,6 +226,49 @@ def start(chat_session_id: Any, entries: List[Dict[str, Any]], *, waited_sec: fl
         path.unlink(missing_ok=True)
         return None
     return path
+
+
+def _released(chat_session_id: Any, entry: Dict[str, Any]) -> bool:
+    """The agent already gave up this task's wake (``python -m api.job_watch release --pid``)."""
+    try:
+        from api.jobs.wake_release import is_released
+
+        procs = [p for p in entry.get("procs") or [] if _alive(p)]
+        return bool(procs) and all(is_released(chat_session_id, p["pid"], p["create_time"]) for p in procs)
+    except Exception:
+        return False
+
+
+def release(chat_session_id: Any, *, task_id: str = "", pids: Any = ()) -> List[Dict[str, Any]]:
+    """Drop pending tasks of the chat from their hand-off without a notice; the dropped tasks.
+
+    Matched by Claude task id or by any of the task's processes. The watcher
+    reads the record on every pass, so it simply stops following them."""
+    want = {int(p) for p in pids or () if p}
+    dropped: List[Dict[str, Any]] = []
+    if not (task_id or want):
+        return dropped
+    try:
+        paths = list(records_dir().glob("*.json"))
+    except OSError:
+        return dropped
+    for path in paths:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if str(record.get("chat_session_id")) != str(chat_session_id):
+                continue
+            hit = [t for t in record.get("tasks") or [] if not t.get("notified") and (
+                (task_id and t.get("task_id") == task_id)
+                or want & {int(p["pid"]) for p in t.get("procs") or [] if p.get("pid")})]
+            if not hit:
+                continue
+            for task in hit:
+                task.update(notified=True, released=True)
+            _save(path, record)
+            dropped += hit
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return dropped
 
 
 def _spawn_watcher(path: Path, chat_session_id: int) -> None:
