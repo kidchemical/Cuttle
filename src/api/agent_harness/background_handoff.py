@@ -21,7 +21,8 @@ neither killed nor forgotten:
   ``notice`` turn on the chat through the ``api.chat_ops`` outbox (the host
   dispatches it once the chat is idle): the task's label, output file and the
   tail of its output, like Claude Code's own task notification. The agent picks
-  the result up without the user asking.
+  the result up without the user asking. Notices that are waiting together
+  reach the chat as one turn (``api.chat_ops.notice_batch``).
 
 ``api.subagents`` ``--wait`` runs are spared but not watched here: their CLI
 hands the batch back to the parent itself (``api.subagents.handback``), with
@@ -40,7 +41,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional  # Any used by enrich_notice / tasks_continue_line
+from typing import Any, Dict, List, Optional
 
 POLL_SEC = 5.0
 MAX_WATCH_SEC = 72 * 3600.0
@@ -274,7 +275,8 @@ def notice_text(record: Dict[str, Any], finished: List[Dict[str, Any]], *, gave_
     else:
         # waited 0: the turn ended at its reply and never waited on the work.
         why = f"That turn stopped waiting on it after {waited} min, so this" if waited else "This"
-        head = f"Background work from an earlier turn finished. {why} is its completion notice (exit status not available):"
+        head = (f"Background work from an earlier turn finished. {why} is its completion notice, not a "
+                "failure report: no exit status is available, so its output tells success from failure:")
     parts = [head]
     for task in finished:
         line = f"- `{task.get('label') or task.get('task_id')}`"
@@ -317,21 +319,17 @@ def tasks_continue_line(chat_session_id: Any) -> str:
         return ""
 
 
-def enrich_notice(chat_session_id: Any, text: str) -> str:
-    """Append the next open Tasks item so the wake turn continues without a user nudge."""
-    line = tasks_continue_line(chat_session_id)
-    body = str(text or "").rstrip()
-    if not line:
-        return body[:19000]
-    return (body + "\n\n" + line).strip()[:19000]
-
-
 def post_notice(chat_session_id: int, text: str, label: str) -> Dict[str, Any]:
-    """Queue a Cuttle-origin turn on the chat (``api.chat_ops`` outbox, dispatched when idle)."""
-    from api.chat_ops import store
+    """Queue a Cuttle-origin turn on the chat (``api.chat_ops`` outbox, dispatched when idle).
+
+    ``continue_tasks``: delivery appends the chat's next open Tasks item
+    (``tasks_continue_line``), read then, so the wake turn continues without a
+    user nudge and never names an item finished while the notice waited."""
+    from api.chat_ops import notice_batch, store
 
     sid = int(chat_session_id)
-    return store.create("notice", sid, sid, {"text": text, "label": label})
+    return store.create("notice", sid, sid, {"text": text, "label": label, "continue_tasks": True},
+                        due=time.time() + notice_batch.SETTLE_SEC)
 
 
 def check(path: Path, *, now: Optional[float] = None) -> bool:
@@ -346,8 +344,7 @@ def check(path: Path, *, now: Optional[float] = None) -> bool:
     batch = pending if gave_up else finished
     if batch:
         label = "Background work: stopped watching" if gave_up else "Background work finished"
-        body = enrich_notice(record["chat_session_id"], notice_text(record, batch, gave_up=gave_up))
-        post_notice(record["chat_session_id"], body, label)
+        post_notice(record["chat_session_id"], notice_text(record, batch, gave_up=gave_up), label)
         for task in batch:
             task["notified"] = True
         _save(path, record)

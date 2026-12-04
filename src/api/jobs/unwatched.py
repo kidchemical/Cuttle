@@ -121,9 +121,11 @@ def describe(node: Dict[str, Any]) -> str:
 def resume_message(node: Dict[str, Any]) -> str:
     return (
         "A background process this chat started has ended. It was left running with nothing watching it, "
-        f"so Cuttle watched it: `{describe(node)}` (PID {int(node['pid'])}). Read its output or results, "
-        "tell the user what happened, and continue the task. Next time, start detached work with "
-        "systemd-run + `python -m api.job_watch watch-unit` (headless-turns.md) so its card shows real steps."
+        f"so Cuttle watched it: `{describe(node)}` (PID {int(node['pid'])}). If it was a job whose result "
+        "you need, read its output and continue the task. If it was only a helper (a browser, a language "
+        "server, a compiler daemon), say so in one line: do not investigate it or repeat earlier results. "
+        "Next time, start detached work with systemd-run + `python -m api.job_watch watch-unit` "
+        "(headless-turns.md) so its card shows real steps."
     )
 
 

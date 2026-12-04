@@ -1114,8 +1114,12 @@ def unit_resume_text(record: Dict[str, Any], outcome: Dict[str, Any]) -> str:
     elif outcome.get("state") == "gave_up":
         head = (f"Cuttle stopped watching {what} after "
                 f"{int(UNIT_WATCH_MAX_SEC // 3600)} h; it may still be running.")
+    elif exit_code is None and unit:
+        head = (f"{what} has exited. Its exit status was not kept (it was not started with "
+                "--remain-after-exit), so this is not a failure report: its log tells success from failure.")
     elif exit_code is None:
-        head = f"{what} has exited (exit status not available — it was not started with --remain-after-exit)."
+        head = (f"{what} has ended. A bare process leaves no exit status Cuttle can read, so this is not "
+                "a failure report: its output tells success from failure.")
     else:
         head = f"{what} has exited with status {exit_code}" + (
             f" ({outcome.get('result')})." if outcome.get("result") else ".")
@@ -1127,14 +1131,14 @@ def unit_resume_text(record: Dict[str, Any], outcome: Dict[str, Any]) -> str:
 
 def _post_unit_resume(record: Dict[str, Any], outcome: Dict[str, Any]) -> Optional[str]:
     """Queue the resume turn on the chat through the chat-ops outbox."""
-    from api.chat_ops import store as chat_ops_store
+    from api.chat_ops import notice_batch, store as chat_ops_store
 
     sid = int(record["chat_session_id"])
     label = "Detached job finished" if outcome.get("state") in ("done", "failed") else "Detached job watch"
     op = chat_ops_store.job_notice(sid, record["id"], watch_token=record.get("watch_token")) or chat_ops_store.create("notice", sid, sid, {
         "text": unit_resume_text(record, outcome), "label": label, "job_id": record["id"],
         "watch_token": record.get("watch_token"),
-    })
+    }, due=time.time() + notice_batch.SETTLE_SEC)
     return (op or {}).get("id")
 
 
