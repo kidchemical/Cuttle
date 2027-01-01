@@ -7,4 +7,4 @@ pytest>=9.2.0
 # pytest.ini uses --timeout=90.
 pytest-timeout>=2.4.0
 pytest-asyncio>=1.5.0,<2.0
-playwright>=1.65.2
+playwright>=1.66.1
